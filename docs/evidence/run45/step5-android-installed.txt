@@ -1,0 +1,12 @@
+== Android, read back from the installed app
+    lastUpdateTime=2026-12-31 14:05:36
+      firstInstallTime=2026-09-24 00:10:43
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK
+  SQLite 3.54.1 build mark 2, SQLite 3.53.2 build mark 0
+  SQLITE OK
+== Its Run 44 database, before and after the new build opened it
+rows before 9456875c0ba59f5e
+rows after  9456875c0ba59f5e
+integrity_check ok
+DATABASE ROWS UNCHANGED

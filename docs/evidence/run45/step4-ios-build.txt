@@ -1,0 +1,134 @@
+[cargo-make] INFO - cargo make 0.37.24
+[cargo-make] INFO - 
+[cargo-make] INFO - Build File: Makefile.toml
+[cargo-make] INFO - Task: swift-xcframework
+[cargo-make] INFO - Profile: development
+[cargo-make] INFO - Running Task: swift-xcframework
+   Compiling futures-io v0.3.34
+   Compiling generic-array v0.14.7
+   Compiling zeroize v1.9.0
+   Compiling subtle v2.6.1
+   Compiling data-encoding v2.11.1
+   Compiling base45 v3.2.0
+   Compiling unsigned-varint v0.8.0
+   Compiling signature v2.2.0
+   Compiling tokio-util v0.7.19
+   Compiling rand v0.8.8
+   Compiling futures-util v0.3.34
+   Compiling ed25519 v2.2.3
+   Compiling rustls-pki-types v1.15.1
+   Compiling multihash v0.19.5
+   Compiling tempfile v3.27.0
+   Compiling libsqlite3-sys v0.39.1
+   Compiling data-encoding-macro v0.1.21
+   Compiling multibase v0.9.3
+   Compiling uniffi_pipeline v0.32.1
+   Compiling rustls-webpki v0.103.17
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling inout v0.1.4
+   Compiling digest v0.10.7
+   Compiling universal-hash v0.5.1
+   Compiling aead v0.5.2
+   Compiling cipher v0.4.4
+   Compiling sha2 v0.10.9
+   Compiling curve25519-dalek v4.1.4
+   Compiling poly1305 v0.8.0
+   Compiling cid v0.11.3
+   Compiling chacha20 v0.9.1
+   Compiling rustls v0.23.46
+   Compiling webpki-roots v1.0.12
+   Compiling chacha20poly1305 v0.10.1
+   Compiling ipld-core v0.4.3
+   Compiling bs58 v0.5.1
+   Compiling uniffi v0.32.1
+   Compiling samod-core v0.14.0
+   Compiling ed25519-dalek v2.2.0
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+   Compiling tower v0.5.3
+   Compiling future_form v0.3.1
+   Compiling moka v0.12.16
+   Compiling hyper-util v0.1.20
+   Compiling x25519-dalek v2.0.1
+   Compiling keyhive_crypto v0.2.1 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling tower-http v0.6.11
+   Compiling beekem v0.3.0 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling samod v0.14.0
+   Compiling atrium-common v0.1.4
+   Compiling tokio-rustls v0.26.5
+   Compiling atrium-api v0.25.8
+   Compiling hyper-rustls v0.27.9
+   Compiling reqwest v0.12.28
+   Compiling keyhive_core v0.5.0 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling atrium-xrpc-client v0.5.15
+   Compiling atrium-identity v0.1.9
+   Compiling rusqlite v0.41.1
+   Compiling lfs_core v0.0.0 (/Users/jediwright/local-first-social-native/core/crates/lfs_core)
+    Finished `release` profile [optimized] target(s) in 28.44s
+   Compiling futures-io v0.3.34
+   Compiling generic-array v0.14.7
+   Compiling zeroize v1.9.0
+   Compiling subtle v2.6.1
+   Compiling data-encoding v2.11.1
+   Compiling signature v2.2.0
+   Compiling unsigned-varint v0.8.0
+   Compiling base45 v3.2.0
+   Compiling tokio-util v0.7.19
+   Compiling rand v0.8.8
+   Compiling futures-util v0.3.34
+   Compiling rustls-pki-types v1.15.1
+   Compiling multihash v0.19.5
+   Compiling ed25519 v2.2.3
+   Compiling tempfile v3.27.0
+   Compiling libsqlite3-sys v0.39.1
+   Compiling data-encoding-macro v0.1.21
+   Compiling multibase v0.9.3
+   Compiling uniffi_pipeline v0.32.1
+   Compiling rustls-webpki v0.103.17
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling inout v0.1.4
+   Compiling digest v0.10.7
+   Compiling universal-hash v0.5.1
+   Compiling cipher v0.4.4
+   Compiling poly1305 v0.8.0
+   Compiling aead v0.5.2
+   Compiling sha2 v0.10.9
+   Compiling curve25519-dalek v4.1.4
+   Compiling chacha20 v0.9.1
+   Compiling rustls v0.23.46
+   Compiling cid v0.11.3
+   Compiling chacha20poly1305 v0.10.1
+   Compiling webpki-roots v1.0.12
+   Compiling ipld-core v0.4.3
+   Compiling bs58 v0.5.1
+   Compiling uniffi v0.32.1
+   Compiling samod-core v0.14.0
+   Compiling x25519-dalek v2.0.1
+   Compiling ed25519-dalek v2.2.0
+   Compiling futures-executor v0.3.34
+   Compiling tower v0.5.3
+   Compiling futures v0.3.34
+   Compiling hyper-util v0.1.20
+   Compiling moka v0.12.16
+   Compiling future_form v0.3.1
+   Compiling keyhive_crypto v0.2.1 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling tower-http v0.6.11
+   Compiling beekem v0.3.0 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling samod v0.14.0
+   Compiling atrium-common v0.1.4
+   Compiling atrium-api v0.25.8
+   Compiling tokio-rustls v0.26.5
+   Compiling hyper-rustls v0.27.9
+   Compiling reqwest v0.12.28
+   Compiling keyhive_core v0.5.0 (https://github.com/inkandswitch/keyhive?rev=90fe4a51#90fe4a51)
+   Compiling atrium-xrpc-client v0.5.15
+   Compiling atrium-identity v0.1.9
+   Compiling rusqlite v0.41.1
+   Compiling lfs_core v0.0.0 (/Users/jediwright/local-first-social-native/core/crates/lfs_core)
+    Finished `release` profile [optimized] target(s) in 30.51s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running `target/debug/uniffi-bindgen generate --library target/aarch64-apple-ios/release/liblfs_core.a --language swift --out-dir ../bindings/swift/generated`
+xcframework successfully written out to: /Users/jediwright/local-first-social-native/bindings/swift/lfs_coreFFI.xcframework
+[cargo-make] INFO - Build Done in 62.72 seconds.

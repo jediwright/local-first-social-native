@@ -1,0 +1,74 @@
+Thu Dec 31 14:11:39 EST 2026
+--- Mac
+http 200, 0.139495s
+--- emulator
+Thu Dec 31 14:11:39 EST 2026
+PING plc.directory (18.220.94.53) 56(84) bytes of data.
+
+--- plc.directory ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1019ms
+
+
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=0 ttl=255 time=1348723412152262 ms
+wrong data byte #16 should be 0x10 but was 0x0
+#16	0 2 0 1 f1 a8 36 6b 0 0 0 0 4f b5 9 0 0 0 0 0 10 11 12 13 14 15 16 17 18 19 1a 1b 
+#48	1c 1d 1e 1f 20 21 22 23 
+64 bytes from 8.8.8.8: icmp_seq=0 ttl=255 time=3341284772288005 ms (DUP!)
+wrong data byte #16 should be 0x10 but was 0x0
+#16	0 2 0 2 f2 a8 36 6b 0 0 0 0 f5 cf 9 0 0 0 0 0 10 11 12 13 14 15 16 17 18 19 1a 1b 
+#48	1c 1d 1e 1f 20 21 22 23 
+Thu Dec 31 14:16:35 EST 2026
+--- system
+37
+connect exit 0
+timeout: exec curl: No such file or directory
+curl exit 127
+--- as the app
+connect exit 0
+--- network
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+dummy0           UNKNOWN        fe80::7c16:beff:fee6:6cd4/64 
+ifb0             DOWN           
+ifb1             DOWN           
+tunl0@NONE       DOWN           
+gre0@NONE        DOWN           
+gretap0@NONE     DOWN           
+erspan0@NONE     DOWN           
+ip_vti0@NONE     DOWN           
+ip6_vti0@NONE    DOWN           
+sit0@NONE        DOWN           
+ip6tnl0@NONE     DOWN           
+ip6gre0@NONE     DOWN           
+hwsim0           DOWN           
+eth0             UP             10.0.2.15/24 fec0::5054:ff:fe12:3456/64 fe80::5054:ff:fe12:3456/64 
+wlan0            UP             10.0.2.16/24 fec0::5387:eb12:de78:384d/64 fec0::886a:ad73:e187:bf7/64 fe80::9f00:f602:4202:a57b/64 
+thread-wpan      DOWN           
+10.0.2.0/24 dev eth0 proto kernel scope link src 10.0.2.15 
+10.0.2.0/24 dev wlan0 proto kernel scope link src 10.0.2.16 
+unknown host
+0
+null
+null
+--- log
+--- end
+Thu Dec 31 14:17:29 EST 2026
+ 0 s:CN=plc.directory
+   i:C=US, O=Amazon, CN=Amazon RSA 2048 M04
+ 1 s:C=US, O=Amazon, CN=Amazon RSA 2048 M04
+   i:C=US, O=Amazon, CN=Amazon Root CA 1
+ 2 s:C=US, O=Amazon, CN=Amazon Root CA 1
+   i:C=US, ST=Arizona, L=Scottsdale, O=Starfield Technologies, Inc., CN=Starfield Services Root Certificate Authority - G2
+Verification: OK
+Verify return code: 0 (ok)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.23s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.11s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.12s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.16s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+--- end

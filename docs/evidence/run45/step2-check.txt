@@ -1,0 +1,10 @@
+HUNKS MATCH: 35
+Cargo.lock sha256 prefix e92bbd41a38f735e
+13	304	core/Cargo.lock
+1	4	core/crates/lfs_core/Cargo.toml
+packages 571 to 549
+Keyhive refs 8 to 8
+Subduction refs 5 to 5
+removed: async-stream async-stream-impl atrium-crypto atrium-oauth atrium-repo base16ct cbor4ii crypto-bigint ecdsa elliptic-curve ff group hmac jose-b64 jose-jwa jose-jwk k256 p256 primeorder rfc6979 sec1 serde_ipld_dagcbor 
+added: 
+source files using the removed libraries: 0

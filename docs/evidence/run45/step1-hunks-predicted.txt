@@ -1,0 +1,352 @@
+@@ -182,28 +182,6 @@
+-[[package]]
+-name = "async-stream"
+-version = "0.3.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0b5a71a6f37880a8..."
+-dependencies = [
+- "async-stream-impl",
+- "futures-core",
+- "pin-project-lite",
+-]
+-
+-[[package]]
+-name = "async-stream-impl"
+-version = "0.3.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c7c24de15d275a1e..."
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+-]
+-
+@@ -257,20 +235,6 @@
+-[[package]]
+-name = "atrium-crypto"
+-version = "0.1.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "03dd32c12479c334..."
+-dependencies = [
+- "ecdsa",
+- "generic-array",
+- "k256",
+- "multibase",
+- "p256",
+- "thiserror 1.0.69",
+-]
+-
+@@ -287,55 +251,6 @@
+-[[package]]
+-name = "atrium-oauth"
+-version = "0.1.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8d027eb47a804181..."
+-dependencies = [
+- "atrium-api",
+- "atrium-common",
+- "atrium-identity",
+- "atrium-xrpc",
+- "base64 0.22.1",
+- "chrono",
+- "dashmap",
+- "ecdsa",
+- "elliptic-curve",
+- "jose-jwa",
+- "jose-jwk",
+- "p256",
+- "rand 0.8.8",
+- "reqwest 0.12.28",
+- "serde",
+- "serde_html_form",
+- "serde_json",
+- "sha2 0.10.9",
+- "thiserror 1.0.69",
+- "tokio",
+- "trait-variant",
+-]
+-
+-[[package]]
+-name = "atrium-repo"
+-version = "0.1.8"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "db6727246cd65a56..."
+-dependencies = [
+- "async-stream",
+- "atrium-api",
+- "futures",
+- "ipld-core",
+- "serde",
+- "serde_bytes",
+- "serde_ipld_dagcbor",
+- "sha2 0.10.9",
+- "thiserror 1.0.69",
+- "tokio",
+- "tokio-util",
+- "unsigned-varint",
+-]
+-
+@@ -443,12 +358,6 @@
+-[[package]]
+-name = "base16ct"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4c7f02d4ea65f2c1..."
+-
+@@ -681,15 +590,6 @@
+-[[package]]
+-name = "cbor4ii"
+-version = "0.2.14"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b544cf8c89359205..."
+-dependencies = [
+- "serde",
+-]
+-
+@@ -1024,18 +924,6 @@
+-[[package]]
+-name = "crypto-bigint"
+-version = "0.5.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0dc92fb57ca44df6..."
+-dependencies = [
+- "generic-array",
+- "rand_core 0.6.4",
+- "subtle",
+- "zeroize",
+-]
+-
+@@ -1158,7 +1046,7 @@
+- "syn 1.0.109",
++ "syn 3.0.6",
+@@ -1267,9 +1155,7 @@
+- "const-oid 0.9.6",
+- "subtle",
+@@ -1337,20 +1223,6 @@
+-[[package]]
+-name = "ecdsa"
+-version = "0.16.9"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ee27f32b5c529296..."
+-dependencies = [
+- "der 0.7.10",
+- "digest 0.10.7",
+- "elliptic-curve",
+- "rfc6979",
+- "signature 2.2.0",
+- "spki 0.7.3",
+-]
+-
+@@ -1410,25 +1282,6 @@
+-[[package]]
+-name = "elliptic-curve"
+-version = "0.13.8"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b5e6043086bf7973..."
+-dependencies = [
+- "base16ct 0.2.0",
+- "crypto-bigint",
+- "digest 0.10.7",
+- "ff",
+- "generic-array",
+- "group",
+- "pkcs8 0.10.2",
+- "rand_core 0.6.4",
+- "sec1",
+- "subtle",
+- "zeroize",
+-]
+-
+@@ -1465,7 +1318,7 @@
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -1506,16 +1359,6 @@
+-[[package]]
+-name = "ff"
+-version = "0.13.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c0b50bfb653653f9..."
+-dependencies = [
+- "rand_core 0.6.4",
+- "subtle",
+-]
+-
+@@ -1739,7 +1582,6 @@
+- "zeroize",
+@@ -1820,17 +1662,6 @@
+-[[package]]
+-name = "group"
+-version = "0.13.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f0f9ef7462f7c099..."
+-dependencies = [
+- "ff",
+- "rand_core 0.6.4",
+- "subtle",
+-]
+-
+@@ -1920,15 +1751,6 @@
+-[[package]]
+-name = "hmac"
+-version = "0.12.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6c49c37c09c17a53..."
+-dependencies = [
+- "digest 0.10.7",
+-]
+-
+@@ -2501,40 +2323,6 @@
+-[[package]]
+-name = "jose-b64"
+-version = "0.1.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bec6937536870966..."
+-dependencies = [
+- "base64ct",
+- "serde",
+- "subtle",
+- "zeroize",
+-]
+-
+-[[package]]
+-name = "jose-jwa"
+-version = "0.1.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9ab78e053fe886a3..."
+-dependencies = [
+- "serde",
+-]
+-
+-[[package]]
+-name = "jose-jwk"
+-version = "0.1.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "280fa263807fe078..."
+-dependencies = [
+- "jose-b64",
+- "jose-jwa",
+- "p256",
+- "serde",
+- "zeroize",
+-]
+-
+@@ -2546,18 +2334,6 @@
+-[[package]]
+-name = "k256"
+-version = "0.13.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f6e3919bbaa29457..."
+-dependencies = [
+- "cfg-if",
+- "ecdsa",
+- "elliptic-curve",
+- "sha2 0.10.9",
+-]
+-
+@@ -2681,10 +2457,7 @@
+- "atrium-crypto",
+- "atrium-oauth",
+- "atrium-repo",
+@@ -2714,9 +2487,9 @@
+-version = "0.38.2"
++version = "0.39.1"
+-checksum = "f1d20bef17f513b9..."
++checksum = "14a5f01b87b92705..."
+@@ -3421,18 +3194,6 @@
+-[[package]]
+-name = "p256"
+-version = "0.13.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c9863ad85fa8f446..."
+-dependencies = [
+- "ecdsa",
+- "elliptic-curve",
+- "primeorder",
+- "sha2 0.10.9",
+-]
+-
+@@ -3683,15 +3444,6 @@
+-[[package]]
+-name = "primeorder"
+-version = "0.13.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "353e1ca18966c16d..."
+-dependencies = [
+- "elliptic-curve",
+-]
+-
+@@ -3772,7 +3524,7 @@
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -3994,16 +3746,6 @@
+-[[package]]
+-name = "rfc6979"
+-version = "0.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f8dd2a808d456c4a..."
+-dependencies = [
+- "hmac",
+- "subtle",
+-]
+-
+@@ -4030,9 +3772,9 @@
+-version = "0.40.2"
++version = "0.41.1"
+-checksum = "23f2a97da3e3873c..."
++checksum = "da9bba6f3506135e..."
+@@ -4068,7 +3810,7 @@
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -4126,7 +3868,7 @@
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -4249,20 +3991,6 @@
+-[[package]]
+-name = "sec1"
+-version = "0.7.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d3e97a565f76233a..."
+-dependencies = [
+- "base16ct 0.2.0",
+- "der 0.7.10",
+- "generic-array",
+- "pkcs8 0.10.2",
+- "subtle",
+- "zeroize",
+-]
+-
+@@ -4381,18 +4109,6 @@
+-[[package]]
+-name = "serde_ipld_dagcbor"
+-version = "0.6.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "46182f4f08349a02..."
+-dependencies = [
+- "cbor4ii",
+- "ipld-core",
+- "scopeguard",
+- "serde",
+-]
+-
+@@ -4433,7 +4149,7 @@
+- "base16ct 1.0.0",
++ "base16ct",
+@@ -4496,7 +4212,6 @@
+- "digest 0.10.7",
+@@ -4857,10 +4572,10 @@
+- "getrandom 0.3.4",
++ "getrandom 0.4.3",
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -5026,7 +4741,6 @@
+- "futures-io",
+@@ -5410,10 +5124,6 @@
+-dependencies = [
+- "futures-io",
+- "futures-util",
+-]
+@@ -5647,7 +5357,7 @@
+- "windows-sys 0.52.0",
++ "windows-sys 0.61.2",
+@@ -6077,7 +5787,6 @@
+- "serde",

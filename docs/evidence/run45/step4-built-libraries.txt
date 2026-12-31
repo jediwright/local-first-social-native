@@ -1,0 +1,24 @@
+bindings/kotlin/jniLibs/arm64-v8a/liblfs_core.so
+  17064080 bytes Dec 31 14:02
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK
+  SQLite 3.54.1 build mark 2, SQLite 3.53.2 build mark 0
+  SQLITE OK
+bindings/kotlin/jniLibs/x86_64/liblfs_core.so
+  17269040 bytes Dec 31 14:02
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK
+  SQLite 3.54.1 build mark 2, SQLite 3.53.2 build mark 0
+  SQLITE OK
+bindings/swift/lfs_coreFFI.xcframework/ios-arm64-simulator/liblfs_core.a
+  57331672 bytes Dec 31 14:04
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK
+  SQLite 3.54.1 build mark 2, SQLite 3.53.2 build mark 0
+  SQLITE OK
+bindings/swift/lfs_coreFFI.xcframework/ios-arm64/liblfs_core.a
+  57382336 bytes Dec 31 14:03
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK
+  SQLite 3.54.1 build mark 2, SQLite 3.53.2 build mark 0
+  SQLITE OK

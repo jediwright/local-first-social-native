@@ -1,0 +1,5 @@
+== Android database left by the Run 44 build, copied before the update
+    lastUpdateTime=2026-12-31 13:13:30
+lfs.sqlite 20480 bytes, sha256 prefix 242bf7c80908b96f
+integrity_check ok
+rows in docs 4

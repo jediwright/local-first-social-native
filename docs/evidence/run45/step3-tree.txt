@@ -1,0 +1,5 @@
+aarch64-apple-darwin: atrium-api v0.25.8 atrium-common v0.1.4 atrium-identity v0.1.9 atrium-xrpc v0.12.4 atrium-xrpc-client v0.5.15 libsqlite3-sys v0.39.1 rusqlite v0.41.1 webpki-roots v1.0.12 
+aarch64-linux-android: atrium-api v0.25.8 atrium-common v0.1.4 atrium-identity v0.1.9 atrium-xrpc v0.12.4 atrium-xrpc-client v0.5.15 libsqlite3-sys v0.39.1 rusqlite v0.41.1 webpki-roots v1.0.12 
+x86_64-linux-android: atrium-api v0.25.8 atrium-common v0.1.4 atrium-identity v0.1.9 atrium-xrpc v0.12.4 atrium-xrpc-client v0.5.15 libsqlite3-sys v0.39.1 rusqlite v0.41.1 webpki-roots v1.0.12 
+aarch64-apple-ios: atrium-api v0.25.8 atrium-common v0.1.4 atrium-identity v0.1.9 atrium-xrpc v0.12.4 atrium-xrpc-client v0.5.15 libsqlite3-sys v0.39.1 rusqlite v0.41.1 webpki-roots v1.0.12 
+aarch64-apple-ios-sim: atrium-api v0.25.8 atrium-common v0.1.4 atrium-identity v0.1.9 atrium-xrpc v0.12.4 atrium-xrpc-client v0.5.15 libsqlite3-sys v0.39.1 rusqlite v0.41.1 webpki-roots v1.0.12 
