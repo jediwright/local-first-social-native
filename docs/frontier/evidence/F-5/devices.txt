@@ -1,0 +1,25 @@
+Frontier app built from 1c993e3 (keyhive_core 0.13.0), run on 2026-12-31. Each
+app's earlier data was cleared first. Copied from the screens, fingerprints as
+shown there.
+
+== Android emulator (Pixel_9)
+after the ceremony   identity: enrolled, 2 admin delegations, floor SAFE, device seed custodied
+grant Read, Edit     3 members: 108c36363d39 EDIT, 60f8a99aea80 READ, 70b526602aa1 ADMIN (device)
+revoke one           2 members: 60f8a99aea80 READ, 70b526602aa1 ADMIN (device)
+close and reopen     identity: reloaded from Keystore-wrapped seed; the same 2 members and levels
+ceremony again       refused: IdentityAlreadyEnrolled; members unchanged
+recover              recovery: OK, identity members 4, groups migrated 1, unrecovered 0
+                     4 members (one more Read was granted): 1bf9a47a8aca ADMIN (device),
+                     60f8a99aea80 READ, 70b526602aa1 ADMIN, b84455b67738 READ
+F-1 set up, write, rotate, write, then close and reopen
+                     pending 0, cgka 5, secret pairs 16
+                     read content 1, 2 and 3: OK
+
+== iPhone 17 Pro
+close and reopen     identity: reloaded from Keychain seed
+                     2 members: 410a8f6a9723 admin (device), 585376a128ce read
+F-1 set up, write, rotate, write, then close and reopen
+                     pending 0, cgka 5, secret pairs 16
+                     read content 1, 2 and 3: OK
+recover              recovery: OK, identity members 4, groups migrated 1, unrecovered 0,
+                     new device b3a8116416109d04

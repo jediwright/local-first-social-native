@@ -10,7 +10,7 @@ This is the native-device sibling of [local-first-social-network](https://github
 
 ## On this branch now
 
-**Experiment F-4 is parked until it has run on both devices: Keyhive moved to 0.13.0.** The app builds on the published Keyhive 0.13 crates, the version Subduction's code now asks for, and the core tests pass. Identities, groups and encrypted documents stored by earlier builds of this branch can't be read or converted, so each device starts over with a new test identity. The F-1 and F-3 results below describe the versions they ran at.
+**Experiments F-4 and F-5 are done and promoted: Keyhive moved to 0.13.0.** The app builds on the published Keyhive 0.13 crates, the version Subduction's code now asks for. The core tests pass, and the app holds on an Android emulator and an iPhone. Identities, groups and encrypted documents stored by earlier builds of this branch can't be read or converted, so each device starts over with a new test identity. The F-1 and F-3 results below describe the versions they ran at.
 
 **Experiment F-3 is done and promoted: Keyhive moved to the G-5 fix.** At Keyhive `2bb83d6`, the merge of [pull request #260](https://github.com/inkandswitch/keyhive/pull/260), the app builds, its stored rows load, and Keyhive's own export now carries the members a device knows only by contact card. The F-1 results below hold at that version, and the G-5 workaround is no longer needed.
 
@@ -24,7 +24,7 @@ This is the native-device sibling of [local-first-social-network](https://github
 - **In the app, the secrets live in each platform's protected storage,** in debug builds only: under an Android Keystore key on the emulator (software-backed there) and as Keychain items on an iPhone. No seed or secret reaches the database.
 - **Why it's promoted:** it was parked because it depends on the G-5 workaround, until G-5's cause was known. It is now. Keyhive's export leaves out a member's key event when the device knows that member only from a contact card. A test against Keyhive alone shows it ([`docs/frontier/patches/G-5-repro.patch`](docs/frontier/patches/G-5-repro.patch)), and experiment F-2 showed a 10-line change to Keyhive fixes it without breaking Keyhive's own tests ([`docs/frontier/patches/G-5-topsort-fix.patch`](docs/frontier/patches/G-5-topsort-fix.patch)). Both are on [Keyhive issue #206](https://github.com/inkandswitch/keyhive/issues/206#issuecomment-5902559650). Keyhive has since changed: pull request #260 merged as `2bb83d6`, and at that version the app restores without the events it stores, in the core and on both devices (F-3). The stored events are now redundant rather than wrong, and stay until a separate experiment removes them. Next is a fresh build of F-1 on `main`.
 
-Details are in [`docs/frontier/gap-register.md`](docs/frontier/gap-register.md) (G-3, G-4, G-5), the F-1, F-2 and F-3 entries in [`docs/frontier/frontier-log.md`](docs/frontier/frontier-log.md), and the test output in [`docs/frontier/evidence/F-1/`](docs/frontier/evidence/F-1/), [`docs/frontier/evidence/G-5/`](docs/frontier/evidence/G-5/) and [`docs/frontier/evidence/F-3/`](docs/frontier/evidence/F-3/).
+Details are in [`docs/frontier/gap-register.md`](docs/frontier/gap-register.md) (G-3, G-4, G-5), the F-1 to F-5 entries in [`docs/frontier/frontier-log.md`](docs/frontier/frontier-log.md), and the test output in [`docs/frontier/evidence/F-1/`](docs/frontier/evidence/F-1/), [`docs/frontier/evidence/G-5/`](docs/frontier/evidence/G-5/) and [`docs/frontier/evidence/F-3/`](docs/frontier/evidence/F-3/).
 
 ## What runs today
 

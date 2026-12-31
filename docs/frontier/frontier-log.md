@@ -278,3 +278,30 @@ checks:       gitleaks clean · cargo audit: 0 vulnerabilities, 5 allowed
               cold_keys_are_exported_and_never_persisted pass; extended no · keyhive version
               recorded yes (keyhive_core 0.13.0; no local patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-5 — Keyhive 0.13.0 on both devices
+date:         2026-12-31
+base:         frontier@1c993e3 · keyhive 0.13.0 (from crates.io; no local patch)
+question:     Does what F-4 found in the core hold in the app on both devices?
+tried:        Built the app from 1c993e3 for the Android emulator and the iPhone 17 Pro and
+              cleared the old frontier app's data. On each: ran the ceremony, granted two
+              members, revoked one, wrote three encrypted contents with a key update between
+              the last two, closed and reopened the app, and recovered from the cold key.
+result:       Held on both:
+              - The identity and the group reload after a full close, with the same members
+                at the same levels.
+              - All three encrypted contents read after a restart, with nothing pending.
+              - Recovery adds the new device and carries the group over.
+              Broke: nothing.
+              Not run: opening an earlier build's data on a device. F-4 covers that in the
+              core.
+              Evidence: evidence/F-5/devices.txt.
+gap:          none
+outcome:      promote — closes F-4's open question, so Keyhive 0.13.0 is a candidate for
+              main. main should wait until the app has a way to move a person to a new
+              identity, because stored Keyhive data doesn't carry over (G-4)
+checks:       gitleaks clean · cargo audit: as in F-4, no package changed ·
+              cold_keys_are_exported_and_never_persisted pass (F-4, same code); extended no ·
+              keyhive version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
+```
