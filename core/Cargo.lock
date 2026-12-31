@@ -202,6 +202,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-tungstenite"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee88b4c88ac8c9ea446ad43498955750a4bbe64c4392f21ccfe5d952865e318f"
+dependencies = [
+ "atomic-waker",
+ "futures-core",
+ "futures-io",
+ "futures-task",
+ "futures-util",
+ "log",
+ "pin-project-lite",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "tokio",
+ "tokio-rustls",
+ "tungstenite",
+]
+
+[[package]]
 name = "async_io_stream"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2355,6 +2375,7 @@ checksum = "c83bff1d572d6b9aeef67ddfc8448e4a3737909cb28e81f97c791b9018703e52"
 name = "lfs_core"
 version = "0.0.0"
 dependencies = [
+ "async-lock",
  "atrium-api",
  "atrium-common",
  "atrium-identity",
@@ -2364,6 +2385,7 @@ dependencies = [
  "bincode",
  "ed25519-dalek",
  "future_form",
+ "futures",
  "keyhive_codec",
  "keyhive_content",
  "keyhive_core",
@@ -2375,8 +2397,12 @@ dependencies = [
  "reqwest 0.12.28",
  "rusqlite",
  "samod",
+ "sedimentree_core",
+ "subduction_core",
+ "subduction_crypto",
  "subduction_iroh",
  "subduction_keyhive",
+ "subduction_websocket",
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
@@ -4026,6 +4052,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "sha1_smol"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4327,12 +4364,38 @@ dependencies = [
  "keyhive_core",
  "keyhive_crypto",
  "keyline",
+ "keyline_memory",
  "nonempty",
  "rand 0.10.5",
  "sedimentree_core",
  "subduction_core",
+ "subduction_crypto",
  "thiserror 2.0.20",
+ "tokio",
  "tracing",
+]
+
+[[package]]
+name = "subduction_websocket"
+version = "0.16.0"
+source = "git+https://github.com/inkandswitch/subduction?rev=1fe0c60#1fe0c605abf202cef446f78e73308fb0aa88e153"
+dependencies = [
+ "async-channel",
+ "async-lock",
+ "async-tungstenite",
+ "blake3",
+ "future_form",
+ "futures",
+ "futures-timer",
+ "futures-util",
+ "sedimentree_core",
+ "subduction_core",
+ "subduction_crypto",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tungstenite",
 ]
 
 [[package]]
@@ -4797,6 +4860,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tungstenite"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eadc29d668c91fcc564941132e17b28a7ceb2f3ebf0b9dae3e03fd7a6748eb0d"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "rustls",
+ "rustls-pki-types",
+ "sha1",
+ "thiserror 2.0.20",
+ "utf-8",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4998,6 +5080,12 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
+
+[[package]]
+name = "utf-8"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9"
 
 [[package]]
 name = "utf8_iter"

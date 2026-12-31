@@ -5,6 +5,11 @@ uniffi::setup_scaffolding!();
 pub mod ceremony;
 pub mod docs;
 pub mod f1_device;
+#[cfg(feature = "subduction")]
+#[allow(dead_code)] // driven by `f6_tests` only, until a shell uses it
+mod f6_sync;
+#[cfg(all(test, feature = "subduction"))]
+mod f6_tests;
 pub mod groups;
 mod hive;
 pub mod policy;

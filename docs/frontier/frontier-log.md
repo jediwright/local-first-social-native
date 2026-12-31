@@ -305,3 +305,45 @@ checks:       gitleaks clean · cargo audit: as in F-4, no package changed ·
               cold_keys_are_exported_and_never_persisted pass (F-4, same code); extended no ·
               keyhive version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-6 — one encrypted document synced between two instances of the core
+date:         2026-12-31
+base:         frontier@4338cf0 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can two instances of the core sync one Keyhive-encrypted Automerge document
+              through a local Subduction relay?
+tried:        1. Joined the three in one new file, f6_sync.rs, behind the subduction feature:
+                 one Automerge change is one Keyhive ciphertext is one Subduction commit.
+                 Subduction carries the ciphertext and Keyhive's events but leaves the
+                 encrypting and decrypting to the app.
+              2. Ran Subduction's own subduction_cli server on 127.0.0.1 as the relay, and
+                 synced the app's threads document through it: two instances in one process,
+                 then in two processes. Each instance keeps the thread in its own database.
+              3. Tried to get in as an outsider, a relay-level member and a reader.
+result:       Held:
+              - Both instances end with the same document: a member added after the first
+                message, a key update, concurrent writes and a disconnect included.
+              - The relay's files hold every ciphertext and no message text. It refuses an
+                outsider, and a relay-level member can't decrypt.
+              - lfs_core: 50 pass, 0 fail, 12 ignored without the feature, as before.
+              Broke, or needs the app:
+              - A reader's change is encrypted, relayed and delivered. Subduction leaves
+                judging the author to the reader, so f6_sync does it, by current access
+                only. That isn't enough once a writer has been removed.
+              - The app names a change by 32 bare bytes, Subduction's ChangeId adds a length.
+                A revocation that records content heads under the first isn't applied by a
+                Keyhive using the second. f6_sync uses ChangeId; groups.rs doesn't yet.
+              - Two instances that each open a new threads document and then join them show
+                one side's messages only.
+              Not run: Android and iOS builds, either device, a restart, revoking during
+              sync, fragments. Keyhive's and Subduction's state is in memory only.
+              Evidence: evidence/F-6/.
+gap:          none
+outcome:      park — holds in the core on one machine; needs both devices next
+checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allowed warnings;
+              5 packages added, all behind the feature ·
+              cold_keys_are_exported_and_never_persisted pass; extended no, nothing new is
+              stored · keyhive version recorded yes (0.13.0; no local patch) · app IDs
+              unchanged yes
+```

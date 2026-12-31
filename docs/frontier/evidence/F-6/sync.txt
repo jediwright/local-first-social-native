@@ -1,0 +1,35 @@
+Sync through a local relay (subduction_cli, 1fe0c60), macOS
+test f6_tests::f6_outsiders_relays_and_readers ... F-6: alice learns the relay's key (52 ms)
+F-6: alice encrypted 1 change(s) for DocumentId(0x9029dd03762fe065…
+F-6: the relay takes alice's ciphertext (54 ms)
+F-6: the relay refuses an outsider, both ways; an open (zero-padded) id it serves
+F-6: dave holds the ciphertext (56 ms)
+F-6: a relay-level member can't open it: Pulled { applied: 0, sealed: 1, refused: 0 }
+F-6: carol reads (73 ms)
+F-6: a reader encrypting: Ok(1)
+F-6: alice received 1 commit(s) from a reader
+F-6: alice's read with the author check: Pulled { applied: 0, sealed: 0, refused: 1 }
+F-6: the same read without it: Pulled { applied: 1, sealed: 0, refused: 0 }
+test f6_tests::f6_two_instances_sync_one_encrypted_document ... F-6: alice learns the relay's key (51 ms)
+F-6: alice encrypted 1 change(s) for DocumentId(0x90cd447800bcece3…
+F-6: the relay takes alice's ciphertext (53 ms)
+F-6: bob reads both messages, the one from before he joined included (58 ms)
+F-6: bob's read: Pulled { applied: 2, sealed: 0, refused: 0 }
+F-6: alice gets bob's reply without asking (109 ms)
+F-6: both hold both concurrent messages (71 ms)
+F-6: bob reconnects and both catch up (28 ms)
+F-6: relay holds 31 file(s), all 7 ciphertexts, no message text
+F-6: bob is process 51625
+F-6: alice is process 51624
+F-6: alice learns the relay's key (51 ms)
+F-6: bob reads both messages (67 ms)
+F-6: bob holds all three (5 ms)
+F-6: alice holds all three (172 ms)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.27s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.27s
+F-6: two processes ended with the same document in their own databases
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 6.43s
+What the app must change
+F-6: removed, but still in at a relay: app's ids, no heads false; app's ids, heads true; Subduction's ids, heads false
+F-6: two separately opened threads documents, joined, show 1 of 2 messages
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 0.28s

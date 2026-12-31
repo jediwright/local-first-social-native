@@ -11,8 +11,12 @@ name = "lfs_core"
 
 [features]
 default = []
-# B5 - declared, not exercised. Feature-gated off the round-trip path.
-subduction = ["dep:subduction_keyhive", "dep:subduction_iroh"]
+# B5 - Subduction, off by default. Exercised from F-6 on (frontier) by
+# `f6_sync`; the shells don't build with it yet.
+subduction = [
+    "dep:subduction_keyhive", "dep:subduction_iroh", "dep:subduction_core", "dep:subduction_crypto",
+    "dep:subduction_websocket", "dep:sedimentree_core", "dep:async-lock", "dep:futures",
+]
 
 [dependencies]
 # B2 - Automerge. samod 0.16 and autosurgeon 0.14 -> automerge 0.12. Pin decision: see observation log.
@@ -48,7 +52,14 @@ atrium-common      = "0.1"
 atrium-xrpc-client = { version = "0.5", default-features = false, features = ["reqwest"] }
 reqwest            = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
 # B5 - Subduction git workspace, rev pinned 2026-12-31
-subduction_keyhive = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
+subduction_keyhive = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", features = ["runtime"], optional = true }
+subduction_core    = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
+subduction_crypto  = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
+sedimentree_core   = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
+# WebSocket to the relay, TLS through rustls (never native-tls, see B4).
+subduction_websocket = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", features = ["tokio_client_rustls"], optional = true }
+async-lock = { version = "3", optional = true }
+futures    = { version = "0.3", optional = true }
 subduction_iroh    = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
 # B6 - FFI
 uniffi = "0.32"
