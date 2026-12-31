@@ -1,0 +1,320 @@
+diff --git a/core/Cargo.lock b/core/Cargo.lock
+index d6c4c33..a8defa6 100644
+--- a/core/Cargo.lock
++++ b/core/Cargo.lock
+@@ -1068,18 +1068,18 @@ dependencies = [
+ 
+ [[package]]
+ name = "ctutils"
+-version = "0.4.2"
++version = "0.4.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7d5515a3834141de..."
++checksum = "46e5308b8efe0682..."
+ dependencies = [
+  "cmov",
+ ]
+ 
+ [[package]]
+ name = "curve25519-dalek"
+-version = "4.1.3"
++version = "4.1.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "97fb8b7c4503de7d..."
++checksum = "00ec63202285a38b..."
+ dependencies = [
+  "cfg-if",
+  "cpufeatures 0.2.17",
+@@ -1094,9 +1094,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "curve25519-dalek"
+-version = "5.0.0"
++version = "5.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b5eed333089e2e1c..."
++checksum = "6c9d0676e79dd3ef..."
+ dependencies = [
+  "cfg-if",
+  "cpufeatures 0.3.1",
+@@ -1379,7 +1379,7 @@ version = "2.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "70e796c081cee67d..."
+ dependencies = [
+- "curve25519-dalek 4.1.3",
++ "curve25519-dalek 4.1.4",
+  "ed25519 2.2.3",
+  "rand_core 0.6.4",
+  "serde",
+@@ -1394,7 +1394,7 @@ version = "3.0.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6ebaa1a2bf1290ab..."
+ dependencies = [
+- "curve25519-dalek 5.0.0",
++ "curve25519-dalek 5.1.1",
+  "ed25519 3.0.0",
+  "rand_core 0.10.1",
+  "serde",
+@@ -1465,7 +1465,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63..."
+ dependencies = [
+  "libc",
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -1559,9 +1559,9 @@ checksum = "77ce24cb58228fbb..."
+ 
+ [[package]]
+ name = "form_urlencoded"
+-version = "1.2.2"
++version = "1.2.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cb4cb245038516f5..."
++checksum = "afa489199eaffb12..."
+ dependencies = [
+  "percent-encoding",
+ ]
+@@ -2305,7 +2305,7 @@ version = "1.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ffd1efd1aaecd68d..."
+ dependencies = [
+- "curve25519-dalek 5.0.0",
++ "curve25519-dalek 5.1.1",
+  "data-encoding",
+  "data-encoding-macro",
+  "derive_more 2.1.1",
+@@ -2708,9 +2708,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "libc"
+-version = "0.2.189"
++version = "0.2.192"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3eaf3ede3fee6db1..."
++checksum = "8cccbe505377e09e..."
+ 
+ [[package]]
+ name = "libsqlite3-sys"
+@@ -3525,9 +3525,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "pin-project-lite"
+-version = "0.2.17"
++version = "0.2.19"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a89322df9ebe1c15..."
++checksum = "f120c8d5021b34ab..."
+ 
+ [[package]]
+ name = "pkcs8"
+@@ -3741,9 +3741,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quinn-proto"
+-version = "0.11.18"
++version = "0.11.19"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a9746dbde176634f..."
++checksum = "0e750cca55fe4f04..."
+ dependencies = [
+  "bytes",
+  "getrandom 0.4.3",
+@@ -3763,16 +3763,16 @@ dependencies = [
+ 
+ [[package]]
+ name = "quinn-udp"
+-version = "0.5.15"
++version = "0.5.16"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "35a133f956daabe8..."
++checksum = "af66907df18639dc..."
+ dependencies = [
+  "cfg_aliases",
+  "libc",
+  "once_cell",
+  "socket2",
+  "tracing",
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -4060,15 +4060,15 @@ dependencies = [
+ 
+ [[package]]
+ name = "rustix"
+-version = "1.1.5"
++version = "1.1.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "891efababe418670..."
++checksum = "78fc28619c8989d5..."
+ dependencies = [
+  "bitflags",
+  "errno",
+  "libc",
+  "linux-raw-sys",
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -4126,7 +4126,7 @@ dependencies = [
+  "security-framework",
+  "security-framework-sys",
+  "webpki-root-certs",
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -4137,9 +4137,9 @@ checksum = "f87165f0995f63a9..."
+ 
+ [[package]]
+ name = "rustls-webpki"
+-version = "0.103.15"
++version = "0.103.17"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f3c3cf1d8b1e7d49..."
++checksum = "e3a0760a887c1482..."
+ dependencies = [
+  "ring",
+  "rustls-pki-types",
+@@ -4330,9 +4330,9 @@ checksum = "cd0b0ec5f1c1ca62..."
+ 
+ [[package]]
+ name = "serde"
+-version = "1.0.229"
++version = "1.0.230"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4148590afebada38..."
++checksum = "8437a8b4601ee770..."
+ dependencies = [
+  "serde_core",
+  "serde_derive",
+@@ -4350,18 +4350,18 @@ dependencies = [
+ 
+ [[package]]
+ name = "serde_core"
+-version = "1.0.229"
++version = "1.0.230"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "67dca2c9c51e58a4..."
++checksum = "10d1b8f4d9b0d838..."
+ dependencies = [
+  "serde_derive",
+ ]
+ 
+ [[package]]
+ name = "serde_derive"
+-version = "1.0.229"
++version = "1.0.230"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e7a5d71263a5a7d4..."
++checksum = "b0ae7ca74a3d1f19..."
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -4395,9 +4395,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "serde_json"
+-version = "1.0.151"
++version = "1.0.158"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c841b55ecdae098c..."
++checksum = "32677bed4724cf5a..."
+ dependencies = [
+  "itoa",
+  "memchr",
+@@ -4857,10 +4857,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32497e9a4c7b3853..."
+ dependencies = [
+  "fastrand",
+- "getrandom 0.4.3",
++ "getrandom 0.3.4",
+  "once_cell",
+  "rustix",
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -4971,9 +4971,9 @@ checksum = "fd3ca314f692efd6..."
+ 
+ [[package]]
+ name = "tokio"
+-version = "1.53.1"
++version = "1.54.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "202caea871b69668..."
++checksum = "f7702d3d4e86c25d..."
+ dependencies = [
+  "bytes",
+  "libc",
+@@ -5423,9 +5423,9 @@ checksum = "8ecb6da28b8a351d..."
+ 
+ [[package]]
+ name = "url"
+-version = "2.5.8"
++version = "2.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ff67a8a4397373c3..."
++checksum = "f00cd2407bb42c0e..."
+ dependencies = [
+  "form_urlencoded",
+  "idna",
+@@ -5594,18 +5594,18 @@ dependencies = [
+ 
+ [[package]]
+ name = "webpki-root-certs"
+-version = "1.0.9"
++version = "1.0.12"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b96554aa2acc8ccd..."
++checksum = "293198dcebfb8211..."
+ dependencies = [
+  "rustls-pki-types",
+ ]
+ 
+ [[package]]
+ name = "webpki-roots"
+-version = "1.0.9"
++version = "1.0.12"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7dcd9d09a39985f5..."
++checksum = "7265c9301c16a871..."
+ dependencies = [
+  "rustls-pki-types",
+ ]
+@@ -5647,7 +5647,7 @@ version = "0.1.11"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c2a7b1c03c876122..."
+ dependencies = [
+- "windows-sys 0.61.2",
++ "windows-sys 0.52.0",
+ ]
+ 
+ [[package]]
+@@ -5986,7 +5986,7 @@ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c7e468321c81fb07..."
+ dependencies = [
+- "curve25519-dalek 4.1.3",
++ "curve25519-dalek 4.1.4",
+  "rand_core 0.6.4",
+  "serde",
+  "zeroize",
+@@ -6020,9 +6020,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "yoke-derive"
+-version = "0.8.3"
++version = "0.8.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "33811428bee40dbc..."
++checksum = "ec8ebde2db3681e8..."
+ dependencies = [
+  "proc-macro2",
+  "quote",

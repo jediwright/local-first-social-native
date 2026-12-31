@@ -1,0 +1,15 @@
+Trusted roots in webpki-roots 1.0.9: 121. In 1.0.12: 112. Removed: 9. Added: 0.
+Read 2026-12-31 from the two published crates and the webpki-roots commit messages.
+
+Removed in 1.0.10 (c644e3e, 2026-10-19):
+  emSign ECC Root CA - G3
+Removed in 1.0.11 (f75f3cb, 2026-10-22):
+  emSign ECC Root CA - C3
+  emSign Root CA - C1
+Removed in 1.0.12 (b5d2438, 2026-11-10):
+  Buypass Class 2 Root CA        (Mozilla bug 2085917)
+  Buypass Class 3 Root CA        (Mozilla bug 2085917)
+  Certigna Root CA               (Mozilla bug 2085928)
+  DigiCert Trusted Root G4       (Mozilla bug 2088266, now trusted for email only)
+  QuoVadis Root CA 1 G3          (Mozilla bug 2088266, now trusted for email only)
+  QuoVadis Root CA 3 G3          (Mozilla bug 2088266, now trusted for email only)

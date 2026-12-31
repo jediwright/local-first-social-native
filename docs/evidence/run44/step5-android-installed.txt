@@ -1,0 +1,16 @@
+== Android, read back from the installed app
+    lastUpdateTime=2026-12-31 13:13:30
+      firstInstallTime=2026-09-24 00:10:43
+  emSign ECC Root CA - G3    0
+  emSign ECC Root CA - C3    0
+  emSign Root CA - C1        0
+  Buypass Class 2 Root CA    0
+  Buypass Class 3 Root CA    0
+  Certigna Root CA           0
+  DigiCert Trusted Root G4   0
+  QuoVadis Root CA 1 G3      0
+  QuoVadis Root CA 3 G3      0
+  Amazon Root CA 1           1
+  ISRG Root X1               1
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK

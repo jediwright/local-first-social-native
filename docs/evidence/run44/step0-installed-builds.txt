@@ -1,0 +1,20 @@
+== Android
+List of devices attached
+emulator-5554	device
+emulator-5562	offline
+
+    lastUpdateTime=2026-10-15 00:30:08
+/data/app/~~-oWQV7mUDwQ5q5pW5_vQ1Q==/social.localfirst.shell-fji_wRs9eW_0ciPlFELYwg==/base.apk: 1 file pulled, 0 skipped. 137.1 MB/s (47554604 bytes in 0.331s)
+emSign ECC Root CA - G3    1
+emSign ECC Root CA - C3    1
+emSign Root CA - C1        1
+Buypass Class 2 Root CA    1
+Buypass Class 3 Root CA    1
+Certigna Root CA           1
+DigiCert Trusted Root G4   1
+QuoVadis Root CA 1 G3      1
+QuoVadis Root CA 3 G3      1
+Amazon Root CA 1           1
+ISRG Root X1               1
+== iPhone
+Not checked: the earlier Xcode build product is no longer on this Mac, and iOS does not allow reading the binary back from the device.

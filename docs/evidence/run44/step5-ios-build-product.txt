@@ -1,0 +1,17 @@
+== iPhone, the build product installed on the device
+2026-12-31T18:22:04Z
+com.uxminds.lfs.LfsShell
+LfsShell.debug.dylib
+  emSign ECC Root CA - G3    0
+  emSign ECC Root CA - C3    0
+  emSign Root CA - C1        0
+  Buypass Class 2 Root CA    0
+  Buypass Class 3 Root CA    0
+  Certigna Root CA           0
+  DigiCert Trusted Root G4   0
+  QuoVadis Root CA 1 G3      0
+  QuoVadis Root CA 3 G3      0
+  Amazon Root CA 1           2
+  ISRG Root X1               2
+  versions: rustls-webpki-0.103.17 serde_json-1.0.158 tokio-1.54.2 url-2.5.9 
+  ROOTS OK

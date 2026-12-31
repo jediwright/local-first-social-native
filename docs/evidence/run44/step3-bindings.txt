@@ -1,0 +1,2 @@
+files before 4, after 4
+BINDINGS IDENTICAL

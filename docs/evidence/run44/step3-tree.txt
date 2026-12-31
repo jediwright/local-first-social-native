@@ -1,0 +1,5 @@
+aarch64-apple-darwin: rustls-webpki v0.103.17 serde_json v1.0.158 tokio v1.54.2 url v2.5.9 webpki-roots v1.0.12 
+aarch64-linux-android: rustls-webpki v0.103.17 serde_json v1.0.158 tokio v1.54.2 url v2.5.9 webpki-roots v1.0.12 
+x86_64-linux-android: rustls-webpki v0.103.17 serde_json v1.0.158 tokio v1.54.2 url v2.5.9 webpki-roots v1.0.12 
+aarch64-apple-ios: rustls-webpki v0.103.17 serde_json v1.0.158 tokio v1.54.2 url v2.5.9 webpki-roots v1.0.12 
+aarch64-apple-ios-sim: rustls-webpki v0.103.17 serde_json v1.0.158 tokio v1.54.2 url v2.5.9 webpki-roots v1.0.12 
