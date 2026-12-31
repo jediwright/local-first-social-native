@@ -4,7 +4,7 @@
 //! grep test has its target when 1b opens and Keyhive bytes start landing
 //! here. The `DocStore` trait is unchanged from Phase 0 (the seam the plan
 //! keeps); the tag is stamped inside the adapter, not threaded through
-//! callers. rusqlite 0.40.2 bundled, pinned (plan §2).
+//! callers. rusqlite 0.41.1 bundled, pinned (plan §2).
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::Mutex;
 
