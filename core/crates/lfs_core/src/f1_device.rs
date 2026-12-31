@@ -7,12 +7,12 @@
 //! restored across a relaunch (plan D3(a)).
 //!
 //! Three rows, all public material:
-//! - `f1:doc`, tag `keyhive.doc-events.bincode.v1`: the device's own event
+//! - `f1:doc`, tag `keyhive.doc-events.kh.v1`: the device's own event
 //!   export, merged with what is already stored and de-duplicated;
-//! - `f1:doc.keyops`, tag `keyhive.static-events.bincode.v1`: the key event of
+//! - `f1:doc.keyops`, tag `keyhive.static-events.kh.v1`: the key event of
 //!   each member the device added, from their contact card (the G-5
 //!   workaround, the same shape as a group's `.keyops` row);
-//! - `f1:doc.content`, tag `keyhive.encrypted-content.bincode.v1`: the
+//! - `f1:doc.content`, tag `keyhive.encrypted-content.kh.v1`: the
 //!   document id and the stored ciphertexts, each with a label.
 //!
 //! Secrets never reach the store. After every change that may rotate a key
@@ -26,30 +26,40 @@ use crate::storage::{
     DocStore, FORMAT_KEYHIVE_DOC_EVENTS_V1, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1, FORMAT_KEYHIVE_STATIC_EVENTS_V1,
 };
 use crate::{ceremony, groups, CoreError};
-use beekem::encrypted::EncryptedContent;
-use future_form::Sendable;
-use keyhive_core::access::Access;
+use keyhive_content::encrypted::EncryptedContent;
+use crate::hive::{self, id_of, new_hive, rng, Event, Events, Hive};
+use keyhive_codec::traits::{Decode, Encode};
+use keyline::power::Power as Access;
 use keyhive_core::event::static_event::StaticEvent;
-use keyhive_core::keyhive::Keyhive;
-use keyhive_core::listener::no_listener::NoListener;
 use keyhive_core::principal::document::id::DocumentId;
-use keyhive_core::principal::identifier::Identifier;
-use keyhive_core::store::ciphertext::memory::MemoryCiphertextStore;
+use keyhive_crypto::identifier::Identifier;
 use keyhive_crypto::signer::memory::MemorySigner;
-use keyhive_crypto::verifiable::Verifiable;
 use nonempty::nonempty;
-use rand::rngs::OsRng;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 pub(crate) const ROW_DOC: &str = "f1:doc";
 pub(crate) const ROW_KEYOPS: &str = "f1:doc.keyops";
 pub(crate) const ROW_CONTENT: &str = "f1:doc.content";
 
-type Hive = Keyhive<Sendable, MemorySigner>;
-type Events = Vec<StaticEvent<[u8; 32]>>;
 type Content = EncryptedContent<Vec<u8>, [u8; 32]>;
 type Stored = (DocumentId, Vec<(String, [u8; 32], Content)>);
+
+/// The content row: the document id, then each label, content ref and
+/// ciphertext, the ciphertext in Keyhive's own encoding.
+pub(crate) fn encode_stored(doc: DocumentId, contents: &[(String, [u8; 32], Content)]) -> Result<Vec<u8>, CoreError> {
+    let rows: Vec<(&String, [u8; 32], Vec<u8>)> = contents.iter().map(|(l, r, c)| (l, *r, c.encode().into_bytes())).collect();
+    bincode::serialize(&(doc.to_bytes(), rows)).map_err(fr)
+}
+
+pub(crate) fn decode_stored(bytes: &[u8]) -> Result<Stored, CoreError> {
+    let (doc, rows): ([u8; 32], Vec<(String, [u8; 32], Vec<u8>)>) = bincode::deserialize(bytes).map_err(fr)?;
+    let contents = rows
+        .into_iter()
+        .map(|(l, r, c)| Ok((l, r, Content::decode(&c).map_err(fr)?)))
+        .collect::<Result<_, CoreError>>()?;
+    Ok((Identifier::from_bytes(doc).map_err(fr)?.into(), contents))
+}
 
 /// How `f1_restore` rebuilds the hive. `ImportFirst` is the working path;
 /// the others reproduce the failures seen in the core runs, on the device.
@@ -126,28 +136,24 @@ fn fr(e: impl std::fmt::Debug) -> CoreError {
     CoreError::Frontier(format!("{e:?}"))
 }
 
-async fn new_hive(signer: MemorySigner) -> Result<Hive, CoreError> {
-    Keyhive::generate(signer, MemoryCiphertextStore::new(), NoListener, OsRng).await.map_err(fr)
-}
-
 /// A hive already holds its own key events, so replay skips them.
-pub(crate) fn not_own_key_op(ev: &StaticEvent<[u8; 32]>, own: &Identifier) -> bool {
+pub(crate) fn not_own_key_op(ev: &Event, own: &Identifier) -> bool {
     match ev {
-        StaticEvent::PrekeysExpanded(op) => Identifier::from(op.issuer()) != *own,
-        StaticEvent::PrekeyRotated(op) => Identifier::from(op.issuer()) != *own,
+        StaticEvent::PrekeysExpanded(op) => op.issuer() != *own,
+        StaticEvent::PrekeyRotated(op) => op.issuer() != *own,
         _ => true,
     }
 }
 
 /// Short name for an event, marking the device's own.
-pub(crate) fn kind(ev: &StaticEvent<[u8; 32]>, own: &Identifier) -> String {
+pub(crate) fn kind(ev: &Event, own: &Identifier) -> String {
     let mine = |i: Identifier| if i == *own { " (own)" } else { "" };
     match ev {
-        StaticEvent::PrekeysExpanded(op) => format!("PrekeysExpanded{}", mine(Identifier::from(op.issuer()))),
-        StaticEvent::PrekeyRotated(op) => format!("PrekeyRotated{}", mine(Identifier::from(op.issuer()))),
-        StaticEvent::CgkaOperation(op) => format!("CgkaOperation{}", mine(Identifier::from(op.issuer()))),
-        StaticEvent::Delegated(op) => format!("Delegated{}", mine(Identifier::from(op.issuer()))),
-        StaticEvent::Revoked(op) => format!("Revoked{}", mine(Identifier::from(op.issuer()))),
+        StaticEvent::PrekeysExpanded(op) => format!("PrekeysExpanded{}", mine(op.issuer())),
+        StaticEvent::PrekeyRotated(op) => format!("PrekeyRotated{}", mine(op.issuer())),
+        StaticEvent::CgkaOperation(op) => format!("CgkaOperation{}", mine(op.issuer())),
+        StaticEvent::Delegated(op) => format!("Delegated{}", mine(op.issuer())),
+        StaticEvent::Revoked(op) => format!("Revoked{}", mine(op.issuer())),
     }
 }
 
@@ -187,14 +193,13 @@ pub(crate) fn scrub(msg: &str) -> String {
 }
 
 /// Merge events, dropping exact duplicates (by encoded bytes), order kept.
-fn merge(into: &mut Events, more: Events) -> Result<(), CoreError> {
-    let mut seen: BTreeSet<Vec<u8>> = into.iter().map(|e| bincode::serialize(e).map_err(fr)).collect::<Result<_, _>>()?;
+fn merge(into: &mut Events, more: Events) {
+    let mut seen: BTreeSet<Vec<u8>> = into.iter().map(|e| e.encode().into_bytes()).collect();
     for ev in more {
-        if seen.insert(bincode::serialize(&ev).map_err(fr)?) {
+        if seen.insert(ev.encode().into_bytes()) {
             into.push(ev);
         }
     }
-    Ok(())
 }
 
 fn read_row(store: &dyn DocStore, id: &str, tag: &str) -> Result<Vec<u8>, CoreError> {
@@ -216,17 +221,17 @@ impl F1Hive {
     /// A new device and document, one test peer added at Read and dropped,
     /// and the first content. Rows staged; secrets returned.
     pub(crate) fn setup() -> Result<(Self, F1Pending), CoreError> {
-        let device = MemorySigner::generate(&mut OsRng);
+        let device = MemorySigner::generate(&mut rng());
         let seed = device.0.to_bytes().to_vec();
-        let device_id: Identifier = (&device.verifying_key()).into();
-        let peer = MemorySigner::generate(&mut OsRng);
+        let device_id = id_of(&device);
+        let peer = MemorySigner::generate(&mut rng());
         let (hive, doc, keyops) = rt(async {
             let hive = new_hive(device).await?;
             let peer_hive = new_hive(peer).await?;
             let card = peer_hive.generate_contact_card().await.map_err(fr)?;
             let peer_id = hive.receive_contact_card(&card).await.map_err(fr)?;
             let doc = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await.map_err(fr)?;
-            hive.add_member(peer_id, doc, Access::Read, &[]).await.map_err(fr)?;
+            hive.add_member(peer_id, doc, Access::Read).await.map_err(fr)?;
             Ok::<_, CoreError>((hive, doc, vec![ceremony::keyop_event(&card)]))
         })?;
         let mut this = Self { hive, device: device_id, doc, doc_events: Vec::new(), keyops, contents: Vec::new(), staged: None };
@@ -266,12 +271,12 @@ impl F1Hive {
         secrets: Option<&[u8]>,
         mode: F1RestoreMode,
     ) -> Result<(Self, F1Report), CoreError> {
-        let doc_events: Events = bincode::deserialize(&read_row(store, ROW_DOC, FORMAT_KEYHIVE_DOC_EVENTS_V1)?).map_err(fr)?;
-        let keyops: Events = bincode::deserialize(&read_row(store, ROW_KEYOPS, FORMAT_KEYHIVE_STATIC_EVENTS_V1)?).map_err(fr)?;
+        let doc_events: Events = hive::decode_events(&read_row(store, ROW_DOC, FORMAT_KEYHIVE_DOC_EVENTS_V1)?)?;
+        let keyops: Events = hive::decode_events(&read_row(store, ROW_KEYOPS, FORMAT_KEYHIVE_STATIC_EVENTS_V1)?)?;
         let (doc, contents): Stored =
-            bincode::deserialize(&read_row(store, ROW_CONTENT, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1)?).map_err(fr)?;
+            decode_stored(&read_row(store, ROW_CONTENT, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1)?)?;
         let signer = groups::signer_from_seed(seed)?;
-        let device: Identifier = (&signer.verifying_key()).into();
+        let device = id_of(&signer);
         let needs = matches!(mode, F1RestoreMode::ImportFirst | F1RestoreMode::ImportAfter | F1RestoreMode::SkipMemberKeyOps);
         let secrets = match (needs, secrets) {
             (true, Some(s)) => Some(s),
@@ -285,7 +290,7 @@ impl F1Hive {
         };
         let (hive, pending) = rt(async {
             let hive = new_hive(signer).await?;
-            let mut pending: Vec<Arc<StaticEvent<[u8; 32]>>>;
+            let mut pending: Vec<Arc<Event>>;
             match mode {
                 F1RestoreMode::ImportFirst | F1RestoreMode::SkipMemberKeyOps => {
                     hive.import_prekey_secrets(secrets.unwrap()).await.map_err(fr)?;
@@ -330,28 +335,27 @@ impl F1Hive {
     }
 
     fn stage(&mut self, phase: &str, key_update: Option<bool>) -> Result<F1Pending, CoreError> {
-        let export: Events = rt(self.hive.static_events_for_agent(self.device)).into_values().collect();
-        merge(&mut self.doc_events, export)?;
-        let stored: (DocumentId, &Vec<(String, [u8; 32], Content)>) = (self.doc, &self.contents);
+        let export: Events = rt(self.hive.static_events_for_agent(self.device)).map_err(fr)?.into_values().collect();
+        merge(&mut self.doc_events, export);
         self.staged = Some(Staged {
-            doc_events: bincode::serialize(&self.doc_events).map_err(fr)?,
-            keyops: bincode::serialize(&self.keyops).map_err(fr)?,
-            content: bincode::serialize(&stored).map_err(fr)?,
+            doc_events: hive::encode_events(&self.doc_events),
+            keyops: hive::encode_events(&self.keyops),
+            content: encode_stored(self.doc, &self.contents)?,
         });
-        let prekey_secrets = rt(self.hive.export_prekey_secrets()).map_err(fr)?;
+        let prekey_secrets = rt(self.hive.export_prekey_secrets()).to_vec();
         let report = self.report(phase, vec![], false, key_update)?;
         Ok(F1Pending { report, device_seed: None, prekey_secrets })
     }
 
     fn report(&self, phase: &str, pending: Vec<String>, read: bool, key_update: Option<bool>) -> Result<F1Report, CoreError> {
-        let secrets = rt(self.hive.export_prekey_secrets()).map_err(fr)?;
-        let pairs: BTreeMap<[u8; 32], [u8; 32]> = bincode::deserialize(&secrets).map_err(fr)?;
-        let cgka_ops = rt(self.hive.cgka_ops_for_doc(&self.doc)).ok().flatten().map(|v| v.len() as u32);
+        let secrets = rt(self.hive.export_prekey_secrets());
+        let pairs = hive::secret_pairs(&secrets)?;
+        let cgka_ops = rt(self.hive.cgka_ops_for_doc(&self.doc)).map(|v| v.len() as u32);
         let reads = if read {
             self.contents
                 .iter()
                 .map(|(label, _, c)| match rt(self.hive.try_decrypt_content(self.doc, c)) {
-                    Ok(p) => F1Read { label: label.clone(), ok: true, detail: String::from_utf8_lossy(&p).into_owned() },
+                    Ok(p) => F1Read { label: label.clone(), ok: true, detail: String::from_utf8_lossy(&p.plaintext).into_owned() },
                     Err(e) => F1Read { label: label.clone(), ok: false, detail: scrub(&format!("{e:?}")) },
                 })
                 .collect()

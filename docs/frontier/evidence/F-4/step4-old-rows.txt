@@ -1,0 +1,14 @@
+A database written at Keyhive 2bb83d6 (a saved profile, an identity, a group
+with two members), opened by the build at Keyhive 0.13.0:
+
+  profile             reads
+  reload identity     refused: identity row under unexpected tag keyhive.static-delegations.bincode.v1
+  recover identity    refused: same message
+  new identity        refused: IdentityAlreadyEnrolled
+  stored rows         all five byte for byte unchanged afterwards
+
+The same database with only its keyhive.* rows deleted:
+
+  profile             reads, row unchanged
+  new identity        works; new rows are under the .kh.v1 tags
+  add a group member  works

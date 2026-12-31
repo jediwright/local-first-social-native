@@ -14,57 +14,55 @@ use std::sync::Mutex;
 /// rows are never rewritten to a new tag — a tag names what the bytes ARE.
 pub const FORMAT_AUTOMERGE_SAVE_V1: &str = "automerge.save.v1";
 
+/// The `.kh.v1` tags are new with Keyhive 0.13 on this branch. They replace
+/// `.bincode.v1`, whose rows held `bincode` over Keyhive's own types. Keyhive
+/// has since dropped that encoding and changed what a delegation signs, so an
+/// old row can't be converted; it is refused by its tag and left untouched.
+///
 /// Run 37 (identity ceremony) — the FIRST Keyhive format, ruled in-run (plan
-/// §9 row 3): the identity document's delegation heads as
-/// `Vec<Signed<StaticDelegation<[u8; 32]>>>` encoded with `bincode` over
-/// `keyhive_core`'s serde shape at the H6 pin `90fe4a51`. Public proof bytes
+/// §9 row 3): the certificates about one subject (the
+/// identity document or a group), each a signed `KH` frame, back to back:
+/// its delegations and the revocations of them. Public proof bytes
 /// only — no secrets (the cold keys never enter this adapter; the full
 /// `Archive` was rejected because it carries prekey secrets). `.v1` names
-/// THAT shape: a T4 re-encode (`kh0` → `kh1`, spec L-16) or any upstream
-/// serde change lands under a new value; existing rows are never re-tagged
+/// THAT shape: any upstream change to the frames lands under a new value;
+/// existing rows are never re-tagged
 /// (a tag names what the bytes ARE — Run 30 rule). This tag is the seam the
 /// Consumer Evidence Note v1 measures against.
-pub const FORMAT_KEYHIVE_STATIC_DELEGATIONS_V1: &str = "keyhive.static-delegations.bincode.v1";
+pub const FORMAT_KEYHIVE_STATIC_DELEGATIONS_V1: &str = "keyhive.static-delegations.kh.v1";
 
 /// Run 38 (D-38-4; tag value RULED in-run under Task 2 (iv)) — the second
-/// Keyhive row: `bincode` over `Vec<keyhive_core::event::static_event::
-/// StaticEvent<[u8; 32]>>` at `90fe4a51`, holding the identity ceremony's
-/// admin and device `KeyOp`s as `PrekeysExpanded` events — public prekey
+/// Keyhive row: `StaticEvent` frames back to back, holding the identity
+/// ceremony's admin and device `KeyOp`s as `PrekeysExpanded` events — public prekey
 /// material only, the exact type `ingest_unsorted_static_events` consumes.
-/// NOT the v1 delegation type (a different serde enum), so a NEW value;
+/// Kept apart from the certificates above, so a separate value;
 /// `.v1` names THAT shape; same never-re-tag rule as the delegation tag.
-pub const FORMAT_KEYHIVE_STATIC_EVENTS_V1: &str = "keyhive.static-events.bincode.v1";
+pub const FORMAT_KEYHIVE_STATIC_EVENTS_V1: &str = "keyhive.static-events.kh.v1";
 
-/// Frontier (F-1): `bincode` over `Vec<keyhive_core::event::static_event::
-/// StaticEvent<[u8; 32]>>` at Keyhive `35460ba1`, holding a document's full
-/// public event set, including its group-encryption operations. A separate
-/// tag because the `CgkaOperation` shape changed after `90fe4a51`. Public
+/// Frontier (F-1): `StaticEvent` frames back to back, holding a document's
+/// full public event set, including its group-encryption operations. Public
 /// material only: no seed and no prekey or leaf secret is ever written here.
-/// Rows written at `35460ba1` still read at `2bb83d6` (F-3).
-pub const FORMAT_KEYHIVE_DOC_EVENTS_V1: &str = "keyhive.doc-events.bincode.v1";
+pub const FORMAT_KEYHIVE_DOC_EVENTS_V1: &str = "keyhive.doc-events.kh.v1";
 
 /// Frontier (F-1, step 7): `bincode` over `(DocumentId, Vec<(String, [u8; 32],
-/// beekem::encrypted::EncryptedContent<Vec<u8>, [u8; 32]>)>)` at Keyhive
-/// `35460ba1`: a document's id and its stored ciphertexts, each with a label
-/// and content ref. Ciphertext and public ids only; no plaintext, seed or
-/// secret is ever written here. Rows written at `35460ba1` still read at
-/// `2bb83d6` (F-3).
-pub const FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1: &str = "keyhive.encrypted-content.bincode.v1";
+/// Vec<u8>)>)`: a document's id and its stored ciphertexts (each Keyhive's
+/// own canonical bytes), with a label and content ref. Ciphertext and public
+/// ids only; no plaintext, seed or secret is ever written here.
+pub const FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1: &str = "keyhive.encrypted-content.kh.v1";
 
 /// Run 36 H1 housekeeping (flagged at Run 30): the Keyhive pin label shown in
 /// `Core::pins()` lives with the adapter that owns the Keyhive bytes.
 /// Run 37 RE-RULED the display string alongside the first format tag: the
-/// crates.io version string alone does not identify the pinned code (SL-0242:
-/// `=0.5.0` and `main@90fe4a51` carry the same version string, 12 commits
-/// apart), so the label now carries both — version + git rev. Shells' pins
-/// footer changes accordingly (predicted in the Run 37 apply guide).
-pub const PIN_LABEL_KEYHIVE_CORE: &str = "keyhive_core=0.6.0+2bb83d6";
+/// crates.io version string alone did not identify a git-pinned commit
+/// (SL-0242). On this branch Keyhive now comes from crates.io at an exact
+/// version, so the version alone identifies it.
+pub const PIN_LABEL_KEYHIVE_CORE: &str = "keyhive_core=0.13.0";
 
 // B3 (Phase 0) — force the pin to link, without creating any Keyhive object.
 // Relocated from lib.rs in Run 36 (H1 housekeeping); unchanged otherwise.
 #[allow(dead_code)]
 pub(crate) fn keyhive_core_linked() -> &'static str {
-    std::any::type_name::<keyhive_core::access::Access>()
+    std::any::type_name::<keyline::power::Power>()
 }
 
 pub trait DocStore: Send + Sync {
@@ -182,7 +180,7 @@ mod tests {
     /// B3 link smoke, relocated from lib.rs in Run 36 (H1 housekeeping).
     #[test]
     fn keyhive_pin_links() {
-        assert!(keyhive_core_linked().contains("keyhive_core"));
+        assert!(keyhive_core_linked().contains("keyline"));
     }
 
     /// Run 30 done-when (plan §1): INSERT/SELECT roundtrip under the trait.

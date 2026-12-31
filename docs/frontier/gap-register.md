@@ -2,7 +2,7 @@
 
 Gaps this app has found in the Ink & Switch local-first stack, Keyhive first. Each gap is worked around in the app where possible; see [`CHARTER.md`](CHARTER.md) for when a gap moves on to a local patch or an upstream pull request. Experiments that touch a gap are logged in [`frontier-log.md`](frontier-log.md) and cite it by number.
 
-`main` pins Keyhive at `90fe4a51` (`keyhive_core`, `keyhive_crypto`); `frontier` moved to `35460ba` during F-1. File and line references below are at `90fe4a51` unless marked otherwise.
+`main` pins Keyhive at `90fe4a51` (`keyhive_core`, `keyhive_crypto`); `frontier` moved to `35460ba` during F-1, `2bb83d6` in F-3 and the published 0.13.0 in F-4. File and line references below are at `90fe4a51` unless marked otherwise.
 
 ## Fields
 
@@ -38,7 +38,9 @@ Each gap records:
 
 **Next step:** Ask in `#keyhive` whether a public delegation-only add on a reloaded document is intended.
 
-**Experiments:** F-1, related. With the document's group-encryption operations stored and replayed, a reloaded document does have that state (see G-3). Adding a member to such a document was not tested.
+**At Keyhive 0.13.0 (F-4):** Fixed for the app. `Keyhive::add_member` works on a reloaded document, so this branch no longer signs the delegation by hand.
+
+**Experiments:** F-4. F-1, related. With the document's group-encryption operations stored and replayed, a reloaded document does have that state (see G-3). Adding a member to such a document was not tested.
 
 ---
 
@@ -57,6 +59,8 @@ Each gap records:
 **Possible fix:** A `MemorySigner::from_seed(&[u8; 32])` constructor in `keyhive_crypto`. With it, the app would no longer need to name the curve.
 
 **Next step:** Ask in `#keyhive`.
+
+**At Keyhive 0.13.0 (F-4):** Unchanged. Still no `from_seed`.
 
 **Experiments:** none yet.
 
@@ -92,9 +96,11 @@ Each gap records:
 
 **Possible fix:** None needed now. Watch upstream, and compare the stored types whenever moving the pin is proposed.
 
-**Next step:** Keep local; the evidence notes are already public.
+**At Keyhive 0.13.0 (F-4):** This happened. Keyhive replaced `bincode` with its own canonical encoding, and a delegation now signs different content. A row stored earlier can't be converted, because the key that signed a document's first delegations is destroyed when the document is made, so nobody can sign them again. On this branch that means a new test identity. An app with real users would need a way to move people to a new identity. This is the "Long Now" ideal in Ink & Switch's [local-first essay](https://www.inkandswitch.com/essay/local-first/) ([overview](https://www.inkandswitch.com/local-first-software/)): people should still be able to open their data years later. Documents saved by Automerge are unaffected.
 
-**Experiments:** F-1.
+**Next step:** Keep local; the evidence notes are already public. Before real use, decide how a person moves to a new identity when the format changes.
+
+**Experiments:** F-1, F-4.
 
 ---
 

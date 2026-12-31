@@ -6,6 +6,7 @@ pub mod ceremony;
 pub mod docs;
 pub mod f1_device;
 pub mod groups;
+mod hive;
 pub mod policy;
 pub mod resolve;
 pub(crate) mod runtime;
@@ -450,11 +451,11 @@ impl Core {
     pub fn pins(&self) -> String {
         // Run 36 H1 housekeeping (Run 30 flag): the Keyhive pin label is owned
         // by the storage adapter (storage::PIN_LABEL_KEYHIVE_CORE). Run 37
-        // re-ruled its text (version + git rev) — shells' footer changes.
+        // re-ruled its text — shells' footer changes.
         format!(
-            "{} automerge=0.12 samod=0.14 autosurgeon=0.14 atrium-api=0.25 subduction={}",
+            "{} automerge=0.12 samod=0.16 autosurgeon=0.14 atrium-api=0.25 subduction={}",
             storage::PIN_LABEL_KEYHIVE_CORE,
-            if cfg!(feature = "subduction") { "21b2e6b8(declared)" } else { "off" }
+            if cfg!(feature = "subduction") { "1fe0c60(declared)" } else { "off" }
         )
     }
 }
@@ -1082,7 +1083,7 @@ mod tests {
             ]
         );
         assert_eq!(core.pins().split(' ').next().unwrap(), storage::PIN_LABEL_KEYHIVE_CORE);
-        assert!(storage::PIN_LABEL_KEYHIVE_CORE.ends_with("+2bb83d6"), "label carries the git rev (Run 37 re-rule)");
+        assert!(storage::PIN_LABEL_KEYHIVE_CORE.ends_with("=0.13.0"), "label carries the published version");
     }
 
     /// Run 39 — plan §9 row 5 across the exported surface: ceremony, grants,

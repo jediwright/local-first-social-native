@@ -15,27 +15,30 @@ default = []
 subduction = ["dep:subduction_keyhive", "dep:subduction_iroh"]
 
 [dependencies]
-# B2 - Automerge. samod/autosurgeon 0.14.0 (2026-09-17) -> automerge 0.12. Pin decision: see observation log.
+# B2 - Automerge. samod 0.16 and autosurgeon 0.14 -> automerge 0.12. Pin decision: see observation log.
 automerge   = "0.12"
 autosurgeon = "0.14"
-samod       = { version = "0.14", features = ["tokio"] }
+samod       = { version = "0.16", features = ["tokio"] }
 # B1 - storage behind a trait
 rusqlite = { version = "0.41", features = ["bundled"] }
-# B3 - pin only; no Keyhive object is created in Phase 0 (L-4, L-12)
-keyhive_core = { git = "https://github.com/inkandswitch/keyhive", rev = "2bb83d6" }
+# B3 - published crates from Keyhive 0.13 on, the version Subduction 1fe0c60 asks for.
+# Phase 0 note: pin only; no Keyhive object is created in Phase 0 (L-4, L-12)
+keyhive_core = "=0.13.0"
 # Run 37 (identity ceremony) — companion crates keyhive_core does not re-export;
-# zero new packages (all already locked as keyhive_core transitives); ruled in-run.
-keyhive_crypto = { git = "https://github.com/inkandswitch/keyhive", rev = "2bb83d6" }
-# Frontier F-1 step 7 — the ciphertext type keyhive_core does not re-export;
-# zero new packages (already locked as a keyhive_core transitive at the same rev).
-beekem = { git = "https://github.com/inkandswitch/keyhive", rev = "2bb83d6" }
+keyhive_crypto = "=0.7.0"
+# Keyline (the permission graph), its in-memory store, the ciphertext type and
+# the canonical encoding: crates keyhive_core uses but does not re-export.
+keyline = "=0.5.0"
+keyline_memory = "=0.5.0"
+keyhive_content = "=0.5.0"
+keyhive_codec = "=0.1.0"
 future_form = "0.3.1"
-rand = "0.8"
-# Frontier F-3: matches the NonEmpty type keyhive_core takes at 2bb83d6 (generate_doc).
+rand = "0.10"
+# Matches the NonEmpty type keyhive_core takes (generate_doc).
 nonempty = "0.12"
 bincode = "1.3"
-# Run 39 (STOP 1, ruled (a)): seed -> signer for the custodied device seed; zero new packages (already locked at 2.2.0 as a keyhive_crypto transitive). H4 amendment candidate.
-ed25519-dalek = "2.2"
+# Run 39 (STOP 1, ruled (a)): seed -> signer for the custodied device seed; zero new packages (a keyhive_crypto transitive). H4 amendment candidate.
+ed25519-dalek = "3.0"
 # B4 - declared; one DID->PDS resolve (no writes)
 # TLS: rustls, not native-tls (Run 13 defect 4: native-tls -> openssl-sys has no aarch64-linux-android
 # sysroot). webpki roots for Phase 0; platform verifier is a Phase 1 pre-decision.
@@ -44,9 +47,9 @@ atrium-identity    = "0.1"
 atrium-common      = "0.1"
 atrium-xrpc-client = { version = "0.5", default-features = false, features = ["reqwest"] }
 reqwest            = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
-# B5 - Subduction git workspace, rev pinned 2026-09-20 (S-10)
-subduction_keyhive = { git = "https://github.com/inkandswitch/subduction", rev = "21b2e6b8", optional = true }
-subduction_iroh    = { git = "https://github.com/inkandswitch/subduction", rev = "21b2e6b8", optional = true }
+# B5 - Subduction git workspace, rev pinned 2026-12-31
+subduction_keyhive = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
+subduction_iroh    = { git = "https://github.com/inkandswitch/subduction", rev = "1fe0c60", optional = true }
 # B6 - FFI
 uniffi = "0.32"
 # runtime

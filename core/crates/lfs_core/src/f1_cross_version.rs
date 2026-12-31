@@ -26,11 +26,8 @@ use crate::groups::{GROUP_KEYOPS_ROW_SUFFIX, GROUP_ROW_PREFIX};
 use crate::policy::GrantLevel;
 use crate::storage::{DocStore, SqliteStore};
 use crate::{Core, IdentityConfig, RootingLevel};
-use beekem::encrypted::EncryptedContent;
-use keyhive_core::event::static_event::StaticEvent;
-use keyhive_core::principal::document::id::DocumentId;
+use crate::hive::{self, encode_events, rng};
 use keyhive_crypto::signer::memory::MemorySigner;
-use rand::rngs::OsRng;
 use std::path::Path;
 
 const DG_FILE: &str = "rows-doc-group.sqlite";
@@ -38,8 +35,6 @@ const DG_EXPECTED: &str = "expected-doc-group.txt";
 const DG_MATERIAL: &str = "test-material.bin";
 const DG_GROUP: &str = "xv";
 
-type Events = Vec<StaticEvent<[u8; 32]>>;
-type Stored = (DocumentId, Vec<(String, [u8; 32], EncryptedContent<Vec<u8>, [u8; 32]>)>);
 /// (identity device seed, F-1 device seed, F-1 prekey secrets), test identities only.
 type Material = (Vec<u8>, Vec<u8>, Vec<u8>);
 
@@ -48,21 +43,16 @@ fn xv_dir() -> std::path::PathBuf {
 }
 
 fn snapshot(s: &SqliteStore) -> Vec<String> {
-    let (hive, doc_id) = reload_with(s, MemorySigner::generate(&mut OsRng)).expect("reload from stored rows");
-    crate::runtime::rt().block_on(async {
-        let doc = hive.get_document(doc_id).await.expect("identity document");
-        let doc = doc.lock().await;
-        let mut v: Vec<String> = doc
-            .members()
-            .keys()
-            .map(|m| {
-                let fp: String = m.to_bytes()[..8].iter().map(|b| format!("{b:02x}")).collect();
-                format!("{fp} {:?}", doc.get_capability(m).unwrap().payload().can())
-            })
-            .collect();
-        v.sort();
-        v
-    })
+    let (hive, doc_id) = reload_with(s, MemorySigner::generate(&mut rng())).expect("reload from stored rows");
+    crate::runtime::rt()
+        .block_on(hive::direct_members(&hive, doc_id.into()))
+        .unwrap()
+        .iter()
+        .map(|(m, p)| {
+            let fp: String = m.to_bytes()[..8].iter().map(|b| format!("{b:02x}")).collect();
+            format!("{fp} {p:?}")
+        })
+        .collect()
 }
 
 #[test]
@@ -95,12 +85,12 @@ fn f1_read_rows() {
     let (_, bytes) = s.read_tagged(IDENTITY_ROW_ID).unwrap().expect("delegations row");
     let (_, kbytes) = s.read_tagged(IDENTITY_KEYOPS_ROW_ID).unwrap().expect("key-event row");
     assert_eq!(
-        bincode::serialize(&decode(&bytes).unwrap()).unwrap(),
+        encode_events(&decode(&bytes).unwrap()),
         bytes,
         "delegations row decodes and re-encodes byte for byte"
     );
     assert_eq!(
-        bincode::serialize(&decode_events(&kbytes).unwrap()).unwrap(),
+        encode_events(&decode_events(&kbytes).unwrap()),
         kbytes,
         "key-event row decodes and re-encodes byte for byte"
     );
@@ -170,18 +160,18 @@ fn read_doc_group(d: &Path) {
         let row = |id: &str| s.read_tagged(id).unwrap().unwrap_or_else(|| panic!("no {id} row")).1;
         let gid = format!("{GROUP_ROW_PREFIX}{DG_GROUP}");
         let b = row(&gid);
-        assert_eq!(bincode::serialize(&decode(&b).unwrap()).unwrap(), b, "group delegations row re-encodes byte for byte");
+        assert_eq!(encode_events(&decode(&b).unwrap()), b, "group delegations row re-encodes byte for byte");
         let b = row(&format!("{gid}{GROUP_KEYOPS_ROW_SUFFIX}"));
-        assert_eq!(bincode::serialize(&decode_events(&b).unwrap()).unwrap(), b, "group key-event row re-encodes byte for byte");
+        assert_eq!(encode_events(&decode_events(&b).unwrap()), b, "group key-event row re-encodes byte for byte");
         let b = row(ROW_DOC);
-        let ev: Events = bincode::deserialize(&b).expect("document-events row decodes");
-        assert_eq!(bincode::serialize(&ev).unwrap(), b, "document-events row re-encodes byte for byte");
+        let ev = decode_events(&b).expect("document-events row decodes");
+        assert_eq!(encode_events(&ev), b, "document-events row re-encodes byte for byte");
         let b = row(ROW_KEYOPS);
-        let ev: Events = bincode::deserialize(&b).expect("member key-event row decodes");
-        assert_eq!(bincode::serialize(&ev).unwrap(), b, "member key-event row re-encodes byte for byte");
+        let ev = decode_events(&b).expect("member key-event row decodes");
+        assert_eq!(encode_events(&ev), b, "member key-event row re-encodes byte for byte");
         let b = row(ROW_CONTENT);
-        let st: Stored = bincode::deserialize(&b).expect("encrypted-content row decodes");
-        assert_eq!(bincode::serialize(&st).unwrap(), b, "encrypted-content row re-encodes byte for byte");
+        let (doc, st) = crate::f1_device::decode_stored(&b).expect("encrypted-content row decodes");
+        assert_eq!(crate::f1_device::encode_stored(doc, &st).unwrap(), b, "encrypted-content row re-encodes byte for byte");
         println!("F-3 xv read: five rows decode and re-encode byte for byte");
     }
     let m: Material = bincode::deserialize(&std::fs::read(d.join(DG_MATERIAL)).unwrap()).unwrap();

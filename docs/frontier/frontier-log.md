@@ -232,3 +232,49 @@ checks:       gitleaks clean (87 commits) · cargo audit: 4 advisories in rustls
               recorded yes (keyhive_core, keyhive_crypto and beekem at 2bb83d6; no local
               patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-4 — move Keyhive to 0.13.0, the version Subduction asks for
+date:         2026-12-31
+base:         frontier@60a0754 · keyhive 2bb83d6 (moved to the published 0.13.0 in step 1; no
+              local patch)
+question:     Does the app build and pass its tests on Keyhive 0.13, and what happens to
+              what it has already stored?
+tried:        1. Moved keyhive_core to 0.13.0 with its companion crates, from crates.io
+                 instead of git. Added keyline, keyline_memory, keyhive_content and
+                 keyhive_codec; removed the direct beekem. Moved the optional Subduction
+                 crates to 1fe0c60, samod to 0.16, rand to 0.10 and ed25519-dalek to 3.
+                 Automerge stays at 0.12, which samod and autosurgeon need.
+              2. Fixed the build. Keyhive's types and stored encoding now live in one new
+                 file, hive.rs. Stored Keyhive rows got new tags, .kh.v1.
+              3. Ran the lfs_core suite and the eight F-1 encrypted-content tests.
+              4. Opened a database written at 2bb83d6.
+              5. Compared the generated Kotlin and Swift bindings with the ones from before the move.
+result:       Held:
+              - lfs_core: 50 pass, 0 fail, 12 ignored, as before the move. The eight F-1
+                tests pass (step 3).
+              - It builds with and without the subduction feature. The lockfile goes from
+                550 packages to 537.
+              - The generated bindings are identical, so neither shell needs a change
+                (step 5).
+              - G-1 is fixed for the app: adding a member to a reloaded document works, and
+                the hand-signing workaround is gone.
+              Broke:
+              - Nothing Keyhive stored at 2bb83d6 can be read or converted (G-4). The app
+                refuses the old identity by its tag and changes no row, but it also refuses
+                to make a new identity while the old rows are there. Clearing the app's data
+                or reinstalling it is the way forward here. The Automerge profile in the
+                same file still reads.
+              - A device must open a document's earlier content before it writes content
+                that follows it. The app already does; one F-1 test had to.
+              Not run: Android and iOS builds, and either device. Keyhive 0.14 and 0.15 were
+              not tried.
+              Evidence: evidence/F-4/.
+gap:          G-1, G-4
+outcome:      park — holds in the core; needs a run on both devices before it can be promoted
+checks:       gitleaks clean · cargo audit: 0 vulnerabilities, 5 allowed
+              warnings, one fewer than before the move (derivative is gone; basic-toml,
+              bincode, chrono and paste unmaintained, lru unsound) ·
+              cold_keys_are_exported_and_never_persisted pass; extended no · keyhive version
+              recorded yes (keyhive_core 0.13.0; no local patch) · app IDs unchanged yes
+```

@@ -4,7 +4,7 @@ One command per platform, via `cargo make` (Phase 0 build plan §2 B6). Host com
 Phase 0 build container on 2026-09-20; device commands are declared and complete on first device run.
 
 ## Toolchain
-- Rust ≥ 1.90.0 (`keyhive_core` 0.5.0 floor). Container used Ubuntu `rustc-1.91` (rustup unreachable there).
+- Rust ≥ 1.90.0 (`keyhive_core` 0.13.0 floor; 1.91 with the `subduction` feature). Container used Ubuntu `rustc-1.91` (rustup unreachable there).
 - `cargo-make`, `cargo-ndk` (Android), Xcode + `aarch64-apple-ios{,-sim}` targets (iOS).
 - Android NDK r26+; JNA at runtime.
 

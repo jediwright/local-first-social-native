@@ -85,25 +85,17 @@ use crate::ceremony::{self, DeviceMaterial};
 use crate::policy::{self, GrantLevel};
 use crate::storage::DocStore;
 use crate::CoreError;
-use future_form::Sendable;
-use keyhive_core::access::Access;
+use crate::hive::{self, id_of, new_hive, rng, Event, Hive};
+use keyline::power::Power as Access;
 use keyhive_core::event::static_event::StaticEvent;
-use keyhive_core::principal::group::delegation::StaticDelegation;
-use keyhive_crypto::signed::Signed;
-use keyhive_core::keyhive::Keyhive;
-use keyhive_core::listener::no_listener::NoListener;
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_core::principal::group::id::GroupId;
-use keyhive_core::principal::identifier::Identifier;
-use keyhive_core::store::ciphertext::memory::MemoryCiphertextStore;
+use keyhive_crypto::identifier::Identifier;
 use keyhive_crypto::signer::memory::MemorySigner;
 use keyhive_crypto::verifiable::Verifiable;
-use rand::rngs::OsRng;
 use std::collections::HashMap;
 
-type Hive = Keyhive<Sendable, MemorySigner>;
-type StaticDelegations = Vec<Signed<StaticDelegation<[u8; 32]>>>;
-type StaticEvents = Vec<StaticEvent<[u8; 32]>>;
+type StaticEvents = hive::Events;
 
 /// Run 39 — row-id prefix of the persisted group rows (app-owned; H3).
 pub const GROUP_ROW_PREFIX: &str = "group:";
@@ -163,10 +155,10 @@ fn fingerprint_of(id: &Identifier) -> String {
 /// Run 39 — the issuer of a persisted `KeyOp` event. At the pin a contact
 /// card carries a ROTATE op (`keyhive.rs` L332–341), so the events these
 /// rows hold are `PrekeyRotated`, not `PrekeysExpanded` — both are matched.
-fn keyop_issuer(ev: &StaticEvent<[u8; 32]>) -> Option<Identifier> {
+fn keyop_issuer(ev: &Event) -> Option<Identifier> {
     match ev {
-        StaticEvent::PrekeysExpanded(op) => Some(Identifier::from(op.issuer())),
-        StaticEvent::PrekeyRotated(op) => Some(Identifier::from(op.issuer())),
+        StaticEvent::PrekeysExpanded(op) => Some(op.issuer()),
+        StaticEvent::PrekeyRotated(op) => Some(op.issuer()),
         _ => None,
     }
 }
@@ -207,7 +199,7 @@ pub(crate) struct DeviceHive {
     /// Run 39 — the `KeyOp` (as its `PrekeysExpanded` event) of every peer
     /// this hive has been introduced to, by identifier: what a group's
     /// `.keyops` row is built from. Public prekey material only.
-    known_ops: HashMap<Identifier, StaticEvent<[u8; 32]>>,
+    known_ops: HashMap<Identifier, Event>,
 }
 
 impl DeviceHive {
@@ -215,7 +207,7 @@ impl DeviceHive {
     /// hive from the persisted rows (D-38-4 path (B)) — the same path Run 40's
     /// recovery re-uses with a re-imported admin.
     pub(crate) fn from_ceremony(store: &dyn DocStore, material: DeviceMaterial) -> Result<Self, CoreError> {
-        let device: Identifier = (&material.signer.verifying_key()).into();
+        let device = id_of(&material.signer);
         let (hive, doc_id) = ceremony::reload_with(store, material.signer)?;
         if doc_id != material.identity_doc {
             return Err(CoreError::Ceremony("reload materialised a different identity document".into()));
@@ -229,7 +221,7 @@ impl DeviceHive {
     /// same ingest path (P-1). Errors if there is no identity row.
     pub(crate) fn reload(store: &dyn DocStore, device_seed: &[u8]) -> Result<Self, CoreError> {
         let signer = signer_from_seed(device_seed)?;
-        let device: Identifier = (&signer.verifying_key()).into();
+        let device = id_of(&signer);
         let (hive, doc_id) = ceremony::reload_with(store, signer)?;
         let mut this = Self { hive, device, identity_doc: Some(doc_id), groups: HashMap::new(), known_ops: HashMap::new() };
         this.reload_groups(store)?;
@@ -271,7 +263,7 @@ impl DeviceHive {
 
     /// Run 40 — whether `who` holds a capability on `gid`.
     fn is_member(&self, gid: GroupId, who: Identifier) -> bool {
-        self.level_on(gid, who).is_some()
+        self.direct(gid).contains_key(&who)
     }
 
     /// Run 40 (D-40-6, H3) — the identity document is a STRUCTURAL member of
@@ -303,8 +295,8 @@ impl DeviceHive {
     /// admin seed and the new seed are never persisted (test).
     pub(crate) fn recover(store: &dyn DocStore, admin_seed: &[u8]) -> Result<(RecoveryReport, Self), CoreError> {
         let admin = signer_from_seed(admin_seed)?;
-        let admin_id: Identifier = (&admin.verifying_key()).into();
-        let new_device = MemorySigner::generate(&mut OsRng);
+        let admin_id = id_of(&admin);
+        let new_device = MemorySigner::generate(&mut rng());
         let new_seed = new_device.0.to_bytes().to_vec();
         let new_fp = hex(&new_device.verifying_key().to_bytes());
         let recovered = ceremony::recover_identity(store, admin, new_device)?;
@@ -360,20 +352,14 @@ impl DeviceHive {
     /// goes through the grant bar BEFORE `add_member` (policy-before-core,
     /// H2). Core then proves the delegation transitively (group.rs L502–520).
     fn grant_via_identity_doc(&self, gid: GroupId, member: Identifier, level: GrantLevel) -> Result<(), CoreError> {
-        let doc_id = self.identity_doc.ok_or_else(|| CoreError::Recovery("no identity document".into()))?;
-        let admin_on_doc = crate::runtime::rt().block_on(async {
-            let d = self.hive.get_document(doc_id).await?;
-            let d = d.lock().await;
-            d.get_capability(&self.device).map(|x| GrantLevel::from(x.payload().can()))
-        });
-        let doc_on_group = self.level_on(gid, doc_id.into());
-        let held = match (admin_on_doc, doc_on_group) {
-            (Some(a), Some(g)) => std::cmp::min(a, g),
-            _ => return Err(CoreError::Recovery("admin has no chain to this group".into())),
-        };
+        // Keyline composes the chain: the level read here is already the
+        // smaller of the admin's on the document and the document's on the group.
+        let held = self
+            .level_on(gid, self.device)
+            .ok_or_else(|| CoreError::Recovery("admin has no chain to this group".into()))?;
         policy::check_grant_bar(held).map_err(|v| CoreError::Policy(v.to_string()))?;
         crate::runtime::rt()
-            .block_on(self.hive.add_member(member, gid, access_of(level), &[]))
+            .block_on(self.hive.add_member(member, gid, access_of(level)))
             .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
         Ok(())
     }
@@ -407,13 +393,9 @@ impl DeviceHive {
     /// and recover its Keyhive id from the root delegation's issuer — the
     /// same recovery `ceremony::reload_with` performs for the identity
     /// document; no map row (ruled in-run).
-    fn ingest_group(&mut self, keyops: StaticEvents, delegations: StaticDelegations) -> Result<GroupId, CoreError> {
-        let root_issuer = delegations
-            .iter()
-            .find(|d| d.payload().proof.is_none())
-            .map(|d| Identifier::from(d.issuer()))
-            .ok_or_else(|| CoreError::Ceremony("group row holds no root delegation".into()))?;
-        let gid = GroupId::from(root_issuer);
+    fn ingest_group(&mut self, keyops: StaticEvents, delegations: StaticEvents) -> Result<GroupId, CoreError> {
+        let subject = hive::root_subject(&delegations)?;
+        let gid = GroupId::from(subject);
         for ev in &keyops {
             if let Some(id) = keyop_issuer(ev) {
                 self.known_ops.insert(id, ev.clone());
@@ -423,14 +405,14 @@ impl DeviceHive {
             .into_iter()
             .filter(|ev| keyop_issuer(ev) != Some(self.device))
             .collect();
-        events.extend(delegations.into_iter().map(StaticEvent::Delegated));
+        events.extend(delegations);
         let pending = crate::runtime::rt().block_on(self.hive.ingest_unsorted_static_events(events));
         if !pending.is_empty() {
             return Err(CoreError::Ceremony(format!("group reload left {} event(s) pending: {pending:?}", pending.len())));
         }
-        crate::runtime::rt()
-            .block_on(self.hive.get_group(gid))
-            .ok_or_else(|| CoreError::Ceremony("group not materialised".into()))?;
+        if self.direct(gid).is_empty() {
+            return Err(CoreError::Ceremony("group not materialised".into()));
+        }
         Ok(gid)
     }
 
@@ -443,22 +425,8 @@ impl DeviceHive {
         if self.identity_doc.is_none() {
             return Ok(());
         }
-        let cer = |e: &dyn std::fmt::Debug| CoreError::Ceremony(format!("{e:?}"));
-        let (mut statics, member_ids): (StaticDelegations, Vec<Identifier>) = crate::runtime::rt().block_on(async {
-            let g = self.hive.get_group(gid).await.ok_or_else(|| CoreError::Membership("group vanished".into()))?;
-            let g = g.lock().await;
-            let mut statics = Vec::new();
-            for dels in g.members().values() {
-                for s in dels.iter() {
-                    statics.push((**s).clone().map(StaticDelegation::from));
-                }
-            }
-            Ok::<_, CoreError>((statics, g.members().keys().copied().collect()))
-        })?;
-        for d in &statics {
-            d.try_verify().map_err(|e| cer(&e))?;
-        }
-        statics.sort_by(|a, b| a.payload().delegate.to_bytes().cmp(&b.payload().delegate.to_bytes()));
+        let statics = crate::runtime::rt().block_on(hive::certificates_about(&self.hive, gid.into()))?;
+        let member_ids: Vec<Identifier> = self.direct(gid).into_keys().collect();
         let keyops: StaticEvents = member_ids
             .iter()
             // Run 40: structural members (device root, identity document) carry no KeyOp here
@@ -470,8 +438,8 @@ impl DeviceHive {
                     .ok_or_else(|| CoreError::Membership(format!("no KeyOp known for member {}", fingerprint_of(m))))
             })
             .collect::<Result<_, _>>()?;
-        let bytes = bincode::serialize(&statics).map_err(|e| cer(&e))?;
-        let kbytes = bincode::serialize(&keyops).map_err(|e| cer(&e))?;
+        let bytes = hive::encode_events(&statics);
+        let kbytes = hive::encode_events(&keyops);
         let id = format!("{GROUP_ROW_PREFIX}{group_id}");
         store.write_keyhive_static_delegations(&id, &bytes).map_err(|e| CoreError::Storage(e.to_string()))?;
         store
@@ -485,22 +453,13 @@ impl DeviceHive {
     /// empty when no such group.
     pub(crate) fn members(&self, group_id: &str) -> Vec<GroupMember> {
         let Some(gid) = self.groups.get(group_id) else { return vec![] };
-        let mut out: Vec<GroupMember> = crate::runtime::rt().block_on(async {
-            let Some(g) = self.hive.get_group(*gid).await else { return vec![] };
-            let g = g.lock().await;
-            g.members()
-                .keys()
-                // Run 40 (H3): the identity document is structural — never listed
-                .filter(|m| self.identity_doc.map(Identifier::from) != Some(**m))
-                .filter_map(|m| {
-                    g.get_capability(m).map(|d| GroupMember {
-                        fingerprint: fingerprint_of(m),
-                        level: GrantLevel::from(d.payload().can()),
-                        is_device: *m == self.device,
-                    })
-                })
-                .collect()
-        });
+        let mut out: Vec<GroupMember> = self
+            .direct(*gid)
+            .into_iter()
+            // Run 40 (H3): the identity document is structural — never listed
+            .filter(|(m, _)| self.identity_doc.map(Identifier::from) != Some(*m))
+            .map(|(m, p)| GroupMember { fingerprint: fingerprint_of(&m), level: p.into(), is_device: m == self.device })
+            .collect();
         out.sort_by(|a, b| a.fingerprint.cmp(&b.fingerprint));
         out
     }
@@ -513,11 +472,7 @@ impl DeviceHive {
             .groups
             .get(group_id)
             .ok_or_else(|| CoreError::Membership(format!("no group named {group_id}")))?;
-        let target = crate::runtime::rt().block_on(async {
-            let g = self.hive.get_group(gid).await?;
-            let g = g.lock().await;
-            g.members().keys().find(|m| fingerprint_of(m) == fingerprint).copied()
-        });
+        let target = self.direct(gid).into_keys().find(|m| fingerprint_of(m) == fingerprint);
         let target = target.ok_or_else(|| CoreError::Membership(format!("no member {fingerprint} in {group_id}")))?;
         if target == self.device {
             return Err(CoreError::Membership("the device does not revoke itself".into()));
@@ -548,11 +503,9 @@ impl DeviceHive {
     /// signer and no identity document (ruled in-run; the Run 32 shells call
     /// the counter un-enrolled). Membership does not survive relaunch.
     pub(crate) fn session_only() -> Result<Self, CoreError> {
-        let signer = MemorySigner::generate(&mut OsRng);
-        let device: Identifier = (&signer.verifying_key()).into();
-        let hive = crate::runtime::rt()
-            .block_on(Keyhive::generate(signer, MemoryCiphertextStore::new(), NoListener, OsRng))
-            .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
+        let signer = MemorySigner::generate(&mut rng());
+        let device = id_of(&signer);
+        let hive = crate::runtime::rt().block_on(new_hive(signer))?;
         Ok(Self { hive, device, identity_doc: None, groups: HashMap::new(), known_ops: HashMap::new() })
     }
 
@@ -565,14 +518,8 @@ impl DeviceHive {
     /// own root membership; 0 when no group exists under `group_id`.
     pub(crate) fn membership_version(&self, group_id: &str) -> u64 {
         let Some(gid) = self.groups.get(group_id) else { return 0 };
-        crate::runtime::rt().block_on(async {
-            match self.hive.get_group(*gid).await {
-                // Run 40: structural members (device root + identity document) are
-                // excluded — the same number Run 38/39 read (device root only, then)
-                Some(g) => g.lock().await.members().keys().filter(|m| !self.structural(m)).count() as u64,
-                None => 0,
-            }
-        })
+        // structural members (device root + identity document) are excluded
+        self.direct(*gid).keys().filter(|m| !self.structural(m)).count() as u64
     }
 
     /// The counter, event side: ensure the group, then grant one simulated
@@ -581,7 +528,7 @@ impl DeviceHive {
     /// lands (P-1; no-op on a session-only hive).
     pub(crate) fn record_membership_event(&mut self, store: &dyn DocStore, group_id: &str, level: GrantLevel) -> Result<u64, CoreError> {
         let gid = self.ensure_group(group_id)?;
-        let peer = MemorySigner::generate(&mut OsRng);
+        let peer = MemorySigner::generate(&mut rng());
         let peer_id = self.introduce(peer)?;
         self.grant(gid, peer_id, level)?;
         self.persist_group(store, group_id, gid)?;
@@ -617,9 +564,7 @@ impl DeviceHive {
     pub(crate) fn introduce(&mut self, peer: MemorySigner) -> Result<Identifier, CoreError> {
         let mer = |e: &dyn std::fmt::Debug| CoreError::Membership(format!("{e:?}"));
         let (id, ev) = crate::runtime::rt().block_on(async {
-            let peer_hive: Hive = Keyhive::generate(peer, MemoryCiphertextStore::new(), NoListener, OsRng)
-                .await
-                .map_err(|e| mer(&e))?;
+            let peer_hive = new_hive(peer).await?;
             let card = peer_hive.generate_contact_card().await.map_err(|e| mer(&e))?;
             let id: Identifier = self.hive.receive_contact_card(&card).await.map_err(|e| mer(&e))?.into();
             Ok::<_, CoreError>((id, ceremony::keyop_event(&card)))
@@ -647,11 +592,12 @@ impl DeviceHive {
     }
 
     fn level_on(&self, gid: GroupId, who: Identifier) -> Option<GrantLevel> {
-        crate::runtime::rt().block_on(async {
-            let g = self.hive.get_group(gid).await?;
-            let g = g.lock().await;
-            g.get_capability(&who).map(|d| GrantLevel::from(d.payload().can()))
-        })
+        crate::runtime::rt().block_on(hive::levels_over(&self.hive, gid.into())).ok()?.get(&who).map(|p| (*p).into())
+    }
+
+    /// The group's direct members and their levels; empty when unknown.
+    fn direct(&self, gid: GroupId) -> std::collections::BTreeMap<Identifier, Access> {
+        crate::runtime::rt().block_on(hive::direct_members(&self.hive, gid.into())).unwrap_or_default()
     }
 
     /// H2 — the grant bar, composed: the DEVICE is the granter (the active
@@ -665,7 +611,7 @@ impl DeviceHive {
             .ok_or_else(|| CoreError::Membership("device holds no delegation on this group".into()))?;
         policy::check_grant_bar(held).map_err(|v| CoreError::Policy(v.to_string()))?;
         crate::runtime::rt()
-            .block_on(self.hive.add_member(member, gid, access_of(level), &[]))
+            .block_on(self.hive.add_member(member, gid, access_of(level)))
             .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
         Ok(())
     }
@@ -696,9 +642,9 @@ mod tests {
     fn device_created_group_reloads_from_row_pair_after_relaunch() {
         let dir = tempfile::tempdir().unwrap();
         let (_, s) = store(&dir, "g39.sqlite");
-        let primary = MemorySigner::generate(&mut OsRng);
-        let recovery = MemorySigner::generate(&mut OsRng);
-        let device = MemorySigner::generate(&mut OsRng);
+        let primary = MemorySigner::generate(&mut rng());
+        let recovery = MemorySigner::generate(&mut rng());
+        let device = MemorySigner::generate(&mut rng());
         let seed = device.0.to_bytes().to_vec();
         let (_rec, material) = enroll_with_device(
             &s,
@@ -754,9 +700,9 @@ mod tests {
     fn group_authority_survives_device_swap() {
         let dir = tempfile::tempdir().unwrap();
         let (path, s) = store(&dir, "g40.sqlite");
-        let primary = MemorySigner::generate(&mut OsRng);
-        let recovery = MemorySigner::generate(&mut OsRng);
-        let device_a = MemorySigner::generate(&mut OsRng);
+        let primary = MemorySigner::generate(&mut rng());
+        let recovery = MemorySigner::generate(&mut rng());
+        let device_a = MemorySigner::generate(&mut rng());
         let seed_a = device_a.0.to_bytes().to_vec();
         let (rec, material) = enroll_with_device(
             &s,
@@ -832,13 +778,13 @@ mod tests {
     fn existing_groups_migrate_once_on_reload() {
         let dir = tempfile::tempdir().unwrap();
         let (_, s) = store(&dir, "g40b.sqlite");
-        let device = MemorySigner::generate(&mut OsRng);
+        let device = MemorySigner::generate(&mut rng());
         let seed = device.0.to_bytes().to_vec();
         let (rec, material) = enroll_with_device(
             &s,
             IdentityConfig { rooting_level: RootingLevel::Edit },
-            MemorySigner::generate(&mut OsRng),
-            Some(MemorySigner::generate(&mut OsRng)),
+            MemorySigner::generate(&mut rng()),
+            Some(MemorySigner::generate(&mut rng())),
             device,
         )
         .unwrap();
@@ -879,7 +825,7 @@ mod tests {
     /// are refused at the boundary.
     #[test]
     fn seed_rebuilds_the_same_device_signer() {
-        let device = MemorySigner::generate(&mut OsRng);
+        let device = MemorySigner::generate(&mut rng());
         let seed = device.0.to_bytes();
         let again = signer_from_seed(&seed).unwrap();
         assert_eq!(again.verifying_key(), device.verifying_key());
@@ -900,23 +846,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (_, s) = store(&dir, "g39b.sqlite");
         let mut d = DeviceHive::session_only().unwrap();
-        let other = MemorySigner::generate(&mut OsRng);
+        let other = MemorySigner::generate(&mut rng());
         let (gid, events) = crate::runtime::rt().block_on(async {
-            let other_hive: Hive =
-                Keyhive::generate(other, MemoryCiphertextStore::new(), NoListener, OsRng).await.unwrap();
+            let other_hive = new_hive(other).await.unwrap();
             let other_card = other_hive.generate_contact_card().await.unwrap();
             let device_card = d.hive().generate_contact_card().await.unwrap();
             let device_id = other_hive.receive_contact_card(&device_card).await.unwrap();
             let gid = other_hive.generate_group(vec![]).await.unwrap();
-            other_hive.add_member(device_id, gid, Access::Edit, &[]).await.unwrap();
-            let g = other_hive.get_group(gid).await.unwrap();
-            let g = g.lock().await;
-            let mut events: Vec<StaticEvent<[u8; 32]>> = vec![keyop_event(&other_card)];
-            for dels in g.members().values() {
-                for s in dels.iter() {
-                    events.push(StaticEvent::Delegated((**s).clone().map(StaticDelegation::from)));
-                }
-            }
+            other_hive.add_member(device_id, gid, Access::Edit).await.unwrap();
+            let mut events: Vec<Event> = vec![keyop_event(&other_card)];
+            events.extend(hive::certificates_about(&other_hive, gid.into()).await.unwrap());
             (gid, events)
         });
         let pending = crate::runtime::rt().block_on(d.hive().ingest_unsorted_static_events(events));
@@ -924,8 +863,8 @@ mod tests {
         d.adopt_group("shared", gid);
         assert_eq!(d.device_grant_level("shared"), Some(GrantLevel::Edit));
         // the device issues a Read grant STRAIGHT INTO CORE (test-only bypass of the grant bar)
-        let peer = d.introduce(MemorySigner::generate(&mut OsRng)).unwrap();
-        crate::runtime::rt().block_on(d.hive().add_member(peer, gid, Access::Read, &[])).unwrap();
+        let peer = d.introduce(MemorySigner::generate(&mut rng())).unwrap();
+        crate::runtime::rt().block_on(d.hive().add_member(peer, gid, Access::Read)).unwrap();
         assert_eq!(d.membership_version("shared"), 2, "other admin + device + peer, minus the device");
         let peer_fp = fingerprint_of(&peer);
         assert!(d.members("shared").iter().any(|m| m.fingerprint == peer_fp && m.level == GrantLevel::Read));
@@ -972,15 +911,11 @@ mod tests {
         assert_eq!(d.membership_version("group-b"), 0, "per-group isolation");
         // read back from the live group, not a counter
         let gid = *d.groups.get("group-a").unwrap();
-        crate::runtime::rt().block_on(async {
-            let g = d.hive().get_group(gid).await.unwrap();
-            let g = g.lock().await;
-            assert_eq!(g.members().len(), 3, "device + two peers");
-            let levels: Vec<Access> = g.members().keys().map(|m| g.get_capability(m).unwrap().payload().can()).collect();
-            assert_eq!(levels.iter().filter(|c| **c == Access::Admin).count(), 1);
-            assert_eq!(levels.iter().filter(|c| **c == Access::Read).count(), 1);
-            assert_eq!(levels.iter().filter(|c| **c == Access::Edit).count(), 1);
-        });
+        let levels: Vec<Access> = d.direct(gid).into_values().collect();
+        assert_eq!(levels.len(), 3, "device + two peers");
+        for want in [Access::Admin, Access::Read, Access::Edit] {
+            assert_eq!(levels.iter().filter(|c| **c == want).count(), 1);
+        }
     }
 
     /// Plan §9 row 4 done-when (2), H2: a below-Admin grant attempt is refused
@@ -995,24 +930,17 @@ mod tests {
     fn below_admin_grant_is_refused_by_policy_before_core() {
         let s = SqliteStore::open(":memory:").unwrap();
         let mut d = DeviceHive::session_only().unwrap();
-        let other = MemorySigner::generate(&mut OsRng);
+        let other = MemorySigner::generate(&mut rng());
         let (gid, events) = crate::runtime::rt().block_on(async {
-            let other_hive: Hive =
-                Keyhive::generate(other, MemoryCiphertextStore::new(), NoListener, OsRng).await.unwrap();
+            let other_hive = new_hive(other).await.unwrap();
             let other_card = other_hive.generate_contact_card().await.unwrap();
             // the device is introduced to the other hive by contact card
             let device_card = d.hive().generate_contact_card().await.unwrap();
             let device_id = other_hive.receive_contact_card(&device_card).await.unwrap();
             let gid = other_hive.generate_group(vec![]).await.unwrap();
-            other_hive.add_member(device_id, gid, Access::Edit, &[]).await.unwrap();
-            let g = other_hive.get_group(gid).await.unwrap();
-            let g = g.lock().await;
-            let mut events: Vec<StaticEvent<[u8; 32]>> = vec![keyop_event(&other_card)];
-            for dels in g.members().values() {
-                for s in dels.iter() {
-                    events.push(StaticEvent::Delegated((**s).clone().map(StaticDelegation::from)));
-                }
-            }
+            other_hive.add_member(device_id, gid, Access::Edit).await.unwrap();
+            let mut events: Vec<Event> = vec![keyop_event(&other_card)];
+            events.extend(hive::certificates_about(&other_hive, gid.into()).await.unwrap());
             (gid, events)
         });
         let pending = crate::runtime::rt().block_on(d.hive().ingest_unsorted_static_events(events));
@@ -1021,20 +949,12 @@ mod tests {
         assert_eq!(d.device_grant_level("shared"), Some(GrantLevel::Edit), "the device holds Edit here");
         assert_eq!(d.membership_version("shared"), 1, "other admin + device, minus the device");
 
-        let before = crate::runtime::rt().block_on(async {
-            let g = d.hive().get_group(gid).await.unwrap();
-            let g = g.lock().await;
-            (g.members().len(), g.members().values().map(|v| v.len()).sum::<usize>())
-        });
+        let before = (d.direct(gid), crate::runtime::rt().block_on(hive::certificates_about(d.hive(), gid.into())).unwrap().len());
         match d.record_membership_event(&s, "shared", GrantLevel::Read) {
             Err(CoreError::Policy(msg)) => assert_eq!(msg, "grant bar: granter holds Edit, bar is Admin"),
             other => panic!("expected CoreError::Policy, got {other:?}"),
         }
-        let after = crate::runtime::rt().block_on(async {
-            let g = d.hive().get_group(gid).await.unwrap();
-            let g = g.lock().await;
-            (g.members().len(), g.members().values().map(|v| v.len()).sum::<usize>())
-        });
+        let after = (d.direct(gid), crate::runtime::rt().block_on(hive::certificates_about(d.hive(), gid.into())).unwrap().len());
         assert_eq!(before, after, "core never invoked: members and delegations unchanged");
         assert_eq!(d.membership_version("shared"), 1);
         // and on a group the device created, the same call passes the bar
