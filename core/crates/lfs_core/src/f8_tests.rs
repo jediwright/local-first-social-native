@@ -55,21 +55,25 @@ impl Room {
         starter.sync(&self.link);
     }
 
-    /// Add `joiner`, and sync both. Returns its code, which also removes it.
+    /// Add `joiner`, and sync both. Returns what the starter's Remove button
+    /// for it says, which is also what its own screen shows.
     fn join(&self, starter: &mut Phone, joiner: &mut Phone) -> String {
         let card = joiner.run(F7Step::Card).unwrap().code.unwrap();
-        let invite = starter.run(F7Step::Add { code: card.clone() }).unwrap().code.unwrap();
-        joiner.run(F7Step::Join { code: invite }).unwrap();
+        let added = starter.run(F7Step::Add { code: card }).unwrap();
+        let joined = joiner.run(F7Step::Join { code: added.code.unwrap() }).unwrap().report;
+        assert!(joined.removable.is_empty(), "a device that joined is offered no removal");
         starter.sync(&self.link);
         joiner.sync(&self.link);
-        card
+        let shown = |name: &String| joined.device_prefix.contains(name.as_str());
+        added.report.removable.into_iter().find(shown).expect("offered under the name its own screen shows")
     }
 }
 
-fn remove(starter: &mut Phone, code: &str) {
-    let p = rt().block_on(starter.core.f7.lock().unwrap().as_mut().unwrap().remove(code)).unwrap();
-    println!("F-8: {}", p.report.done);
-    starter.save(p);
+/// The Remove button's step, saved as the shells save it.
+fn remove(starter: &mut Phone, device: &str) {
+    let r = starter.run(F7Step::Remove { device: device.into() }).unwrap().report;
+    println!("F-8: {}", r.done);
+    assert!(!r.removable.iter().any(|d| d == device), "and its button is gone");
 }
 
 /// Every change in this phone's thread.
@@ -156,7 +160,7 @@ fn f8_a_removed_device_reads_nothing_new() {
     let mut room = Room::new();
     let (mut a, mut b, mut c) = (room.phone("iphone"), room.phone("android"), room.phone("tablet"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
+    let b_name = room.join(&mut a, &mut b);
     room.join(&mut a, &mut c);
     b.write("two, from android");
     b.sync(&room.link);
@@ -167,16 +171,18 @@ fn f8_a_removed_device_reads_nothing_new() {
     let before = held(&a);
     assert_eq!(held(&b), before, "android has everything so far");
 
-    let a_code = a.run(F7Step::Card).unwrap().code.unwrap();
-    let try_remove = |p: &mut Phone, code: &str| {
-        rt().block_on(p.core.f7.lock().unwrap().as_mut().unwrap().remove(code)).unwrap_err().to_string()
-    };
-    assert!(try_remove(&mut b, &a_code).contains("only the device that started"));
-    assert!(try_remove(&mut a, &a_code).contains("can't remove itself"));
+    let again = |device: &str| F7Step::Remove { device: device.into() };
+    assert!(b.why(again(&b_name)).contains("only the device that started"));
+    let ra = a.run(F7Step::Card).unwrap().report;
+    assert_eq!(ra.removable.len(), 2, "android and the tablet; not itself, the relay or the document");
+    assert!(!ra.removable.iter().any(|d| ra.device_prefix.contains(d.as_str())));
+    assert!(a.why(again("")).contains("no such device"));
+    assert!(a.why(again(&b_name[..12])).contains("no such device"), "part of a name isn't enough");
 
     let b_knew = everything(&b).0;
-    remove(&mut a, &b_code);
-    a.relaunch();
+    remove(&mut a, &b_name);
+    assert!(a.why(again(&b_name)).contains("no such device"), "a second tap does nothing");
+    assert_eq!(a.relaunch().removable.len(), 1, "the tablet only, also after a relaunch");
     a.write("four, after the removal");
     clean(&a.sync(&room.link));
     clean(&c.sync(&room.link));
@@ -223,13 +229,13 @@ fn f8_before_everyone_has_heard() {
     let room = Room::new();
     let (mut a, mut b, mut c) = (room.phone("iphone"), room.phone("android"), room.phone("tablet"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
+    let b_name = room.join(&mut a, &mut b);
     room.join(&mut a, &mut c);
     b.sync(&room.link);
     let before = held(&a);
 
     // Removed on the iPhone, which hasn't synced: nobody else knows.
-    remove(&mut a, &b_code);
+    remove(&mut a, &b_name);
     a.write("from the iphone, removal not sent yet");
     let hidden: Hashes = held(&a).difference(&before).copied().collect();
     c.write("from the tablet, unaware");
@@ -283,9 +289,9 @@ fn f8_an_answer_to_a_late_message_survives() {
     let room = Room::new();
     let (mut a, mut b, mut c) = (room.phone("iphone"), room.phone("android"), room.phone("tablet"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
+    let b_name = room.join(&mut a, &mut b);
     room.join(&mut a, &mut c);
-    remove(&mut a, &b_code);
+    remove(&mut a, &b_name);
     a.write("iphone, after the removal");
     b.sync(&room.link);
     b.write("android, unaware");
@@ -316,7 +322,7 @@ fn f8_ways_around_a_removal() {
     let room = Room::new();
     let (mut a, mut b, mut x) = (room.phone("iphone"), room.phone("android"), room.phone("friend"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
+    let b_name = room.join(&mut a, &mut b);
 
     // The app lets only the starter add. Keyhive lets any member, at its own level.
     let x_card = x.run(F7Step::Card).unwrap().code.unwrap();
@@ -334,10 +340,11 @@ fn f8_ways_around_a_removal() {
     assert_eq!(texts(&x.sync(&room.link)), ["one"], "it is in, and the starter was never asked");
     a.sync(&room.link);
     assert_eq!(access(&a, id(&x)), Some(Power::Edit));
+    assert_eq!(a.run(F7Step::Card).unwrap().report.removable.len(), 2, "the starter sees the friend too");
     let before = held(&a);
     let (b_knew, x_knew) = (everything(&b).0, everything(&x).0);
 
-    remove(&mut a, &b_code);
+    remove(&mut a, &b_name);
     assert_eq!((access(&a, id(&b)), access(&a, id(&x))), (None, None), "both are out");
     a.write("after the removal");
     a.sync(&room.link);
@@ -375,14 +382,15 @@ fn f8_added_again() {
     let room = Room::new();
     let (mut a, mut b) = (room.phone("iphone"), room.phone("android"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
-    remove(&mut a, &b_code);
+    let b_name = room.join(&mut a, &mut b);
+    remove(&mut a, &b_name);
     a.write("while android was out");
     a.sync(&room.link);
     assert!(b.sync(&room.link).done.contains("was removed"));
     assert_eq!(texts(&b.relaunch()), ["one"]);
     let card = b.run(F7Step::Card).unwrap().code.unwrap();
-    a.run(F7Step::Add { code: card }).unwrap();
+    let r = a.run(F7Step::Add { code: card }).unwrap().report;
+    assert_eq!(r.removable, [b_name.clone()], "it can be removed again");
     a.sync(&room.link);
     let r = b.sync(&room.link);
     clean(&r);
@@ -400,11 +408,11 @@ fn f8_a_new_device_right_after_a_removal() {
     let room = Room::new();
     let (mut a, mut b, mut d) = (room.phone("iphone"), room.phone("android"), room.phone("new phone"));
     room.start(&mut a);
-    let b_code = room.join(&mut a, &mut b);
+    let b_name = room.join(&mut a, &mut b);
     b.write("two, from android");
     b.sync(&room.link);
     a.sync(&room.link);
-    remove(&mut a, &b_code);
+    remove(&mut a, &b_name);
     room.join(&mut a, &mut d);
     let r = d.sync(&room.link);
     clean(&r);

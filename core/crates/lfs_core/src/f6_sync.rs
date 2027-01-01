@@ -271,6 +271,12 @@ impl SyncNode {
         self.hive.revoke_member(who, false, doc).await.map(|_| ()).map_err(fr)
     }
 
+    /// Everyone who may write to `doc`, whoever let them in.
+    pub(crate) async fn writers(&self, doc: DocumentId) -> Result<Vec<Identifier>, CoreError> {
+        let all = self.hive.reachable_members(doc).await.map_err(fr)?;
+        Ok(all.into_iter().filter(|(_, can)| *can >= Power::Edit).map(|(who, _)| who).collect())
+    }
+
     /// Whether this device was a member of `doc` and has learned it no longer is.
     pub(crate) async fn was_removed(&self, doc: DocumentId) -> Result<bool, CoreError> {
         Ok(self.hive.revoked_members(doc).await.map_err(fr)?.contains_key(&self.id()))

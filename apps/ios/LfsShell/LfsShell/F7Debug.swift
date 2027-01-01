@@ -26,6 +26,8 @@ final class F7Debug: ObservableObject {
     @Published var status = "F-7: starting..."
     @Published var relay = ""
     @Published var code = ""
+    /// The devices the thread's starter may remove, one button each.
+    @Published var removable: [String] = []
     /// A step and its save must not interleave with another's. Starts true:
     /// nothing may run before the stored thread is reloaded.
     @Published var busy = true
@@ -67,6 +69,7 @@ final class F7Debug: ObservableObject {
         Task.detached(priority: .userInitiated) {
             var line = "F-7: not set up (tap Set up)"
             var made: String?
+            var others: [String]?
             var ok = false
             do {
                 if let p = try block(core) {
@@ -75,6 +78,7 @@ final class F7Debug: ObservableObject {
                     }
                     try core.f7Commit()
                     made = p.code
+                    others = p.report.removable
                     line = F7Debug.text(p.report)
                     if made != nil { line += "\ncode copied, and shown in the Code field" }
                 }
@@ -86,7 +90,8 @@ final class F7Debug: ObservableObject {
             } catch {
                 line = "F-7 \(label) failed: \(String(describing: error))"
             }
-            await MainActor.run { [line, made, ok] in
+            await MainActor.run { [line, made, others, ok] in
+                if let others { F7Debug.shared.removable = others }
                 if let made { F7Debug.shared.took(made) }
                 F7Debug.shared.publish(line)
                 if ok { after() }
@@ -127,6 +132,7 @@ struct F7Section: View {
     @State private var name = "iPhone"
     @State private var message = ""
     @State private var eraseArmed = false
+    @State private var removeArmed = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -150,6 +156,11 @@ struct F7Section: View {
                     if eraseArmed { act("erase", .setup(replace: true)) } else { eraseArmed = true }
                 }
             }
+            ForEach(f7.removable, id: \.self) { device in
+                Button(removeArmed == device ? "Tap again to remove \(device)" : "Remove \(device)") {
+                    if removeArmed == device { act("remove", .remove(device: device)) } else { removeArmed = device }
+                }
+            }
             field("Name", $name)
             field("Message", $message)
             Button("Write") {
@@ -165,6 +176,7 @@ struct F7Section: View {
 
     private func act(_ label: String, _ step: F7Step, after: @escaping @MainActor () -> Void = {}) {
         eraseArmed = false
+        removeArmed = ""
         f7.step(core(), label, step, after: after)
     }
 

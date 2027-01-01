@@ -482,3 +482,45 @@ checks:       gitleaks clean · cargo audit: as in F-8, no package changed ·
               cold_keys_are_exported_and_never_persisted pass (F-8, same code); extended no ·
               keyhive version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-10 — a Remove button, and removing a device on two devices
+date:         2027-01-01
+base:         frontier@d2651e0 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Does the removal F-8 found in the core hold in the app on both devices?
+tried:        1. Added a removal step to the device surface (f7_device.rs). The device that
+                 started the thread lists everyone else who may write, each by the first 13
+                 digits of its id, and the sync test screen shows a Remove button for each. A
+                 second tap confirms. F-8's six tests now remove through that step.
+              2. Ran the iPhone 17 Pro and the Android emulator on the thread from F-9, with
+                 Subduction's own relay on the Mac. The iPhone wrote a message and both
+                 synced. The iPhone removed the emulator, wrote another message and synced.
+                 The emulator synced, tried to write, was closed and opened, and synced again.
+              3. Added the emulator back with a new code, and synced both.
+result:       Held:
+              - The removed emulator did not get the message written after its removal, before
+                or after a restart. It said it was removed, kept the five messages it had, and
+                could not write.
+              - Added back, it got the missing message, so the removal was what had kept it
+                out. Both then showed the same six messages at the same document heads.
+              - The iPhone offered the button again. The emulator, which joined, offered none.
+              - The relay's files and log hold none of the new messages as text.
+              To know:
+              - Only the device that started a thread can remove others, and it can't be
+                removed.
+              - F-8's limits stand: what a device has received stays on it, members who
+                haven't synced since still write so that it can read, and a device added back
+                reads what it missed.
+              Not run: a physical Android device; a third device, except in the core tests.
+              The iPhone's screen right after the removal wasn't captured.
+              Evidence: evidence/F-10/devices.txt.
+gap:          none
+outcome:      promote — closes what F-8 was parked for, so removal is a candidate for main
+              together with encrypted sync (F-9). main should still wait for Keyhive 0.13.0
+              (F-5) and key storage that doesn't grow at every launch
+checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed warnings; no
+              package changed · cold_keys_are_exported_and_never_persisted pass; extended no,
+              nothing new is stored · keyhive version recorded yes (0.13.0; no local patch) ·
+              app IDs unchanged yes
+```

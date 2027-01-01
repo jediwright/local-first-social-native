@@ -1,0 +1,62 @@
+Frontier app built from d2651e0 plus this commit's code, with the subduction
+feature (debug), run on 2027-01-01. Relay: subduction_cli (1fe0c60) on the Mac,
+no TLS. The thread is the one from F-9. Identifiers are shortened to prefixes
+and device codes are left out.
+
+== Core tests on the Mac, before the device run
+without sync:  51 passed; 0 failed; 12 ignored
+with sync:     53 passed; 0 failed; 23 ignored
+f8_ (removal through the button's own step, with the relay): 6 passed; 0 failed
+f7_two_phones: 1 passed; 0 failed
+cold_keys_are_exported_and_never_persisted: ok in both builds
+
+== Android emulator (Pixel_9, Android 17), the app's own log
+F-7: reloaded what was saved
+device 8f977418456bc · joined e2243ec2b5467d82 · state 4e09a786+ee20ad78
+messages 4 · sealed 0 · refused 0 · pending 0
+key events 52 · changes 5 · secret pairs 39
+F-7: synced in 1255 ms, 1 new message(s)
+state 0998b009 · messages 5 · sealed 0 · refused 0 · pending 0
+key events 70 · changes 6 · secret pairs 39
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+  iPhone: offline iPhone
+  iPhone: before removal
+(on the iPhone: Remove 8f977418456bc, confirmed; "after removal" written; synced)
+F-7: this device was removed from the thread: it keeps what it has and gets nothing new
+state 0998b009 · messages 5, the same · sealed 0 · refused 0 · pending 0
+key events 39 · changes 6 · secret pairs 39
+F-7 write failed: v1=this device was removed from the thread
+(app closed and opened again)
+F-7: reloaded what was saved
+state 0998b009 · messages 5, the same
+key events 39 · changes 6 · secret pairs 48
+F-7: this device was removed from the thread: it keeps what it has and gets nothing new
+state 0998b009 · messages 5, the same
+key events 39 · changes 6 · secret pairs 48
+F-7: made this device's code
+(on the iPhone: Add device with that code; synced)
+F-7: synced in 1263 ms, 1 new message(s)
+state cd331e29 · messages 6 · sealed 0 · refused 0 · pending 0
+key events 84 · changes 7 · secret pairs 50
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+  iPhone: offline iPhone
+  iPhone: before removal
+  iPhone: after removal
+crash lines for the app: 0
+
+== iPhone 17 Pro, copied from the screen at the end
+F-7: synced in 1585 ms, 0 new message(s)
+device 83d0afe016fcc · started e2243ec2b5467d82 · state cd331e29
+messages 6, the same six in the same order · sealed 0 · refused 0 · pending 0
+key events 69 · changes 7 · secret pairs 55
+button shown again: Remove 8f977418456bc
+
+== Relay files and log, searched for message text
+control, a planted file: found
+before removal: 0 files
+after removal: 0 files
+can I still write: 0 files

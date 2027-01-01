@@ -51,6 +51,8 @@ object F7Debug {
     private val status: MutableState<String> = mutableStateOf("F-7: starting...")
     private val relay: MutableState<String> = mutableStateOf("")
     private val code: MutableState<String> = mutableStateOf("")
+    // The devices the thread's starter may remove, one button each.
+    private val removable: MutableState<List<String>> = mutableStateOf(emptyList())
     // Set and read on Main only. A step and its save must not interleave with another's.
     // Starts true: nothing may run before the stored thread is reloaded.
     private val busy: MutableState<Boolean> = mutableStateOf(true)
@@ -87,6 +89,7 @@ object F7Debug {
         var name by remember { mutableStateOf("Android") }
         var text by remember { mutableStateOf("") }
         var eraseArmed by remember { mutableStateOf(false) }
+        var removeArmed by remember { mutableStateOf("") }
         val ready = !busy.value
 
         fun act(label: String, step: F7Step, after: () -> Unit = {}) {
@@ -94,6 +97,7 @@ object F7Debug {
             if (busy.value) return
             busy.value = true
             eraseArmed = false
+            removeArmed = ""
             status.value = "F-7: $label..."
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(RELAY, relay.value).apply()
             activity.lifecycleScope.launch(Dispatchers.IO) {
@@ -141,6 +145,11 @@ object F7Debug {
                     if (eraseArmed) act("erase", F7Step.Setup(true)) else eraseArmed = true
                 }) { Text(if (eraseArmed) "Tap again to erase" else "Erase and set up again") }
             }
+            removable.value.forEach { device ->
+                Button(enabled = ready, onClick = {
+                    if (removeArmed == device) act("remove", F7Step.Remove(device)) else removeArmed = device
+                }) { Text(if (removeArmed == device) "Tap again to remove $device" else "Remove $device") }
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -168,6 +177,7 @@ object F7Debug {
             return "F-7: SECRETS NOT SAVED, so nothing was stored; close the app and open it again"
         }
         c.f7Commit()
+        withContext(Dispatchers.Main) { removable.value = p.report.removable }
         p.code?.let {
             Log.i(TAG, "code $it")
             withContext(Dispatchers.Main) { code.value = it }

@@ -35,6 +35,10 @@ pub enum F7Step {
     Add { code: String },
     /// Join the thread with this code.
     Join { code: String },
+    /// End a device's access, and that of anyone it let in. `device` is one of
+    /// the report's `removable`. What it already has stays on it, and the
+    /// others keep writing so that it can read until they have synced.
+    Remove { device: String },
     /// Add a message. It is encrypted here and sent by the next sync.
     Write { name: String, text: String, now: String },
     /// Exchange everything with the relay.
@@ -57,6 +61,9 @@ pub struct F7Report {
     pub device_prefix: String,
     /// "no thread", "started" or "joined", with the document's prefix.
     pub thread: String,
+    /// The devices this one may remove, each by the start of its id: the same
+    /// digits its own screen shows. Empty on a device that joined.
+    pub removable: Vec<String>,
     /// In the document's own order: the same on both devices once synced.
     pub messages: Vec<F7Message>,
     /// Short name for the thread's exact state; equal means identical.
@@ -143,6 +150,8 @@ mod on {
     const INVITE: &str = "lfs-thread:";
     const DIAL: Duration = Duration::from_secs(8);
     const EXCHANGE: Duration = Duration::from_secs(20);
+    /// How many digits of a device's id the screens show, as `short` cuts it.
+    const SHOWN: usize = 13;
     const ROUND: Duration = Duration::from_millis(300);
     /// Rounds in a row with nothing new before a sync counts as finished.
     const QUIET: u32 = 3;
@@ -261,6 +270,7 @@ mod on {
                     self.thread = Some((doc_id(id)?, false));
                     self.stage("joined; sync to fetch the messages".into(), None).await
                 }
+                F7Step::Remove { device } => self.remove(&device).await,
                 F7Step::Write { name, text, now } => {
                     if parse_rfc3339_utc(&now).is_none() {
                         return Err(CoreError::InvalidTimestamp(now));
@@ -435,6 +445,7 @@ mod on {
                     Some((doc, true)) => format!("started {}", short(&doc)),
                     Some((doc, false)) => format!("joined {}", short(&doc)),
                 },
+                removable: self.others().await?.into_iter().map(|(name, _)| name).collect(),
                 messages: self
                     .list()
                     .into_iter()
@@ -453,19 +464,28 @@ mod on {
             })
         }
 
-        /// Remove the device with this code. No step offers it to a shell yet.
-        #[cfg(test)]
-        pub(crate) async fn remove(&mut self, code: &str) -> Result<F7Pending, CoreError> {
+        /// Works offline. The thread is as `read` left it after the last sync,
+        /// which is what the removal records.
+        async fn remove(&mut self, device: &str) -> Result<F7Pending, CoreError> {
             let doc = match self.thread {
                 Some((doc, true)) => doc,
                 _ => return Err(no("only the device that started the thread removes others")),
             };
-            let who = self.node.meet(&unhex(code, CARD, "a device's code")?).await?;
-            if who == self.node.id() {
-                return Err(no("the device that started the thread can't remove itself"));
-            }
-            self.node.remove(who, doc, &mut self.messages).await?;
-            self.stage(format!("removed {}; sync to tell the relay", short(&who)), None).await
+            let named: Vec<_> = self.others().await?.into_iter().filter(|(name, _)| name == device).collect();
+            let [(name, who)] = named.as_slice() else {
+                return Err(no("no such device in the thread"));
+            };
+            self.node.remove(*who, doc, &mut self.messages).await?;
+            self.stage(format!("removed {name}; sync to tell the others"), None).await
+        }
+
+        /// Who else may write, on the device that can remove them; the relay
+        /// may not write, so it isn't listed.
+        async fn others(&self) -> Result<Vec<(String, Identifier)>, CoreError> {
+            let Some((doc, true)) = self.thread else { return Ok(vec![]) };
+            let (me, itself) = (self.node.id(), Identifier::from(doc));
+            let all = self.node.writers(doc).await?;
+            Ok(all.into_iter().filter(|who| *who != me && *who != itself).map(|who| (hex(&who.to_bytes())[..SHOWN].into(), who)).collect())
         }
 
         /// What the removal tests reach into.
