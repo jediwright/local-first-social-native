@@ -205,8 +205,9 @@ mod on {
             Ok(())
         }
 
-        /// Rebuild after a launch. Keyhive makes fresh prekeys each time and the
-        /// next sync publishes them, so this too returns secrets to save.
+        /// Rebuild after a launch. This too returns secrets to save: rows from
+        /// before F-11 get one last new set of prekeys, which the next sync
+        /// publishes. Otherwise they are the secrets that were passed in.
         pub(crate) fn restore(store: &dyn DocStore, seed: &[u8], secrets: &[u8]) -> Result<(Self, F7Pending), CoreError> {
             let seed: &[u8; 32] = seed.try_into().map_err(|_| no("a device seed is 32 bytes"))?;
             let row = |id, tag| read_row(store, id, tag);

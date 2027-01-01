@@ -524,3 +524,61 @@ checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed wa
               nothing new is stored · keyhive version recorded yes (0.13.0; no local patch) ·
               app IDs unchanged yes
 ```
+
+```
+exp:          F-11 — saved keys that don't grow at every launch
+date:         2027-01-01
+base:         frontier@b0e1587 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can a device be rebuilt at launch without making new keys, and lose nothing?
+tried:        1. Found the cause. Keyhive::generate always makes a new set of prekeys, and the
+                 app left the device's own prekey events out of what it stored. So each launch
+                 added nine key pairs to the saved secrets, and nine events to what every
+                 other device holds.
+              2. The device's own prekey events, which are public, now stay in the f7:keys
+                 row. At launch they and the saved secrets make a Keyhive archive in memory,
+                 and Keyhive is rebuilt from that (hive_for in f6_sync.rs). The store still
+                 holds no secret.
+              3. Four new core tests: launches after every step of a thread, with and without
+                 a relay, and rows as the earlier build saved them.
+              4. Ran the iPhone 17 Pro and the Android emulator on the thread from F-9 and
+                 F-10. Both were closed and opened several times, each wrote a message and
+                 synced, and both were closed and opened twice more.
+result:       Held:
+              - A launch adds nothing. In the core the saved secrets and the stored key events
+                are byte for byte the same afterward. Before the change, four launches took
+                9 key pairs to 45.
+              - On the devices the first launch made one last set of nine, as rows from F-7 to
+                F-10 need: 55 to 64 on the iPhone, 50 to 59 on the emulator. Later launches
+                left both counts as they were.
+              - Both ended with the same eight messages in the same order, at the same document
+                heads. Each write added one key pair, and two more launches added none.
+              - In the core, a device code shown before several launches still works, messages
+                from before and after open, and removing a device and adding it back work.
+              - The relay's files and log hold no text of the new messages.
+              To know:
+              - Keys still grow with use: two pairs for each device code shown, and one when a
+                device changes the thread's key. Old ones are kept, because stored messages are
+                opened with them again at each launch. Pairs collected before this stay too.
+              - At the first sync after the update the relay gives back older prekey events
+                the devices hadn't kept. The emulator went from 94 to 152, once.
+              - The archive is put together from Keyhive's documented byte layout, because
+                0.13.0 has no constructor for one. Moving to another Keyhive version means
+                checking this again.
+              - Reloading the thread took about 24 ms in an optimized build on the build
+                machine, up from 14, with 91 key events held.
+              - The F-1 section still makes new pairs each time it is rebuilt. It is a probe
+                and wasn't changed.
+              - f6_two_instances_sync_one_encrypted_document sometimes misses an update it
+                didn't ask for when many tests run at once: 3 of 24 runs before this change,
+                2 of 24 with it. It passes on its own.
+              Not run: a physical Android device.
+              Evidence: evidence/F-11/keys.txt.
+gap:          none
+outcome:      promote — closes the last thing F-9 and F-10 named besides Keyhive, so main waits
+              for Keyhive 0.13.0 (F-5)
+checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed warnings; no
+              package changed · cold_keys_are_exported_and_never_persisted pass; extended no,
+              the device's own public prekey events are new in an existing row · keyhive
+              version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
+```

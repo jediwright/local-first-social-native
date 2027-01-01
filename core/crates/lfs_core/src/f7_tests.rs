@@ -11,7 +11,8 @@ use crate::f7_device::{F7Pending, F7Report, F7Step};
 use crate::hive;
 use crate::runtime::rt;
 use crate::storage::{self, DocStore as _, SqliteStore};
-use crate::{Core, CoreError};
+use crate::{groups, Core, CoreError};
+use keyhive_crypto::identifier::Identifier;
 use std::path::Path;
 
 const NOW: &str = "2026-12-31T00:00:00Z";
@@ -67,6 +68,19 @@ impl Phone {
         r
     }
 
+    /// The row of public key events, as stored.
+    pub(crate) fn key_row(&self) -> Vec<u8> {
+        self.store().read_tagged(storage::ROW_SYNC_KEYS).unwrap().unwrap().1
+    }
+
+    pub(crate) fn store(&self) -> SqliteStore {
+        SqliteStore::open(&self.db).unwrap()
+    }
+
+    pub(crate) fn id(&self) -> Identifier {
+        hive::id_of(&groups::signer_from_seed(&self.seed).unwrap())
+    }
+
     pub(crate) fn relaunch(&mut self) -> F7Report {
         self.core = Core::new(self.db.clone()).unwrap();
         let p = self.core.f7_restore(self.seed.clone(), self.secrets.clone()).unwrap();
@@ -85,7 +99,7 @@ pub(crate) fn texts(r: &F7Report) -> Vec<&str> {
 }
 
 /// A thread started without a relay to talk to: some other key stands in.
-fn start_offline(phone: &mut Phone) {
+pub(crate) fn start_offline(phone: &mut Phone) {
     let p = rt().block_on(async {
         let relay = SyncNode::new(&[7; 32]).await.unwrap();
         let card = relay.card().await.unwrap();

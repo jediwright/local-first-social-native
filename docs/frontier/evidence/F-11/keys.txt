@@ -1,0 +1,61 @@
+Frontier app built from b0e1587 plus this commit's code, with the subduction
+feature (debug app, optimized core), run on 2027-01-01. Relay: subduction_cli
+(1fe0c60) on the Mac, no TLS. The thread is the one from F-9 and F-10.
+Identifiers are shortened to prefixes.
+
+== Before the change, in the core: four launches
+a, set up, no thread: 9 key pairs before, 45 after
+b, after showing its code: 11 key pairs before, 47 after
+
+== Core tests on the Mac, before the device run
+without sync:  51 passed; 0 failed; 12 ignored
+with sync:     55 passed; 0 failed; 25 ignored
+f11_ (launches, with the relay): 2 passed; 0 failed
+  a at the end: 37 key pairs before two launches, 37 after
+  b at the end: 39 key pairs before two launches, 39 after
+  a at the end: 11 key pairs before two launches, 11 after
+f8_ (removal, with the relay): 6 passed; 0 failed
+f7_two_phones: 1 passed; 0 failed
+cold_keys_are_exported_and_never_persisted: ok in both builds
+
+== Android emulator (Pixel_9, Android 17), the app's own log
+last seen in F-10: key events 84 · changes 7 · secret pairs 50
+F-7: reloaded what was saved (five launches, the same each time)
+device 8f977418456bc · joined e2243ec2b5467d82 · state cd331e29
+messages 6 · sealed 0 · refused 0 · pending 0
+key events 93 · changes 7 · secret pairs 59
+F-7: wrote a message; sync to send it
+state 16139a43 · messages 7 · sealed 0 · refused 0 · pending 0
+key events 94 · changes 8 · secret pairs 60
+F-7: synced in 1246 ms, 1 new message(s)
+state 16139a43+36b71077 · messages 8 · sealed 0 · refused 0 · pending 0
+key events 152 · changes 9 · secret pairs 60
+F-7: reloaded what was saved (two launches, the same each time)
+state 16139a43+36b71077 · messages 8 · sealed 0 · refused 0 · pending 0
+key events 152 · changes 9 · secret pairs 60
+crash lines for the app: 0
+(Two further launches were closed by the test script before they had reloaded.)
+
+== iPhone 17 Pro, read from the screen
+last seen in F-10: secret pairs 55
+first launch after the update: secret pairs 64
+after three more launches: secret pairs 64
+after writing and syncing: key events 152 · changes 9 · secret pairs 65
+F-7: reloaded what was saved (after two more launches)
+device 83d0afe016fcc · started e2243ec2b5467d82 · state 16139a43+36b71077
+messages 8 · sealed 0 · refused 0 · pending 0
+key events 152 · changes 9 · secret pairs 65
+
+== Both, the same eight messages in the same order
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+  iPhone: offline iPhone
+  iPhone: before removal
+  iPhone: after removal
+  Android: keys stay put
+  iPhone: keys stay put
+
+== Relay files and log, searched for message text
+control, a planted file: found
+keys stay put: 0 files

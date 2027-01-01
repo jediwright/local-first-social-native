@@ -16,8 +16,7 @@
 //! what a device must keep and `restore` takes it back; `f7_device` stores it.
 //! Not part of the shell API.
 
-use crate::f1_device::not_own_key_op;
-use crate::hive::Events;
+use crate::hive::{self, Events};
 use crate::{groups, CoreError};
 use async_lock::Mutex;
 use future_form::Sendable;
@@ -26,10 +25,15 @@ use futures::FutureExt;
 use keyhive_codec::traits::{Decode as _, Encode as _};
 use keyhive_content::encrypted::EncryptedContent;
 use keyhive_content::store::memory::MemoryCiphertextStore;
+use keyhive_core::archive::Archive;
 use keyhive_core::contact_card::ContactCard;
 use keyhive_core::event::static_event::StaticEvent;
+use keyhive_core::keyhive::Keyhive;
 use keyhive_core::listener::no_listener::NoListener;
 use keyhive_core::principal::document::id::DocumentId;
+use keyhive_core::principal::individual::op::KeyOp;
+use keyhive_core::principal::individual::state::PrekeyState;
+use keyhive_core::principal::individual::IndividualState;
 use keyhive_crypto::identifier::Identifier;
 use keyline::power::Power;
 use nonempty::NonEmpty;
@@ -108,6 +112,64 @@ fn change_id(hash: &automerge::ChangeHash) -> ChangeId {
     ChangeId::new(CommitId::new(hash.0))
 }
 
+/// Keyhive for this device. `Keyhive::generate` always makes a new set of
+/// prekeys, so a launch that used it added nine key pairs to the saved secrets
+/// and nine events to what every other device holds. With the device's own key
+/// events and their secrets at hand, it is rebuilt from those instead and makes
+/// none. Otherwise it is a new device, or its rows are from before F-11, which
+/// left those events out: then it gets a new set, once.
+async fn hive_for(
+    seed: &[u8; 32],
+    secrets: Option<&[u8]>,
+    events: &Events,
+) -> Result<(SendableRuntimeKeyhive, KeyhivePeerId, ContactCard), CoreError> {
+    let signer = groups::signer_from_seed(seed)?;
+    let me = hive::id_of(&signer);
+    let mut own = Vec::new();
+    for event in events {
+        let op = match event {
+            StaticEvent::PrekeysExpanded(op) if op.issuer() == me => KeyOp::Add(op.clone().verify().map_err(fr)?),
+            StaticEvent::PrekeyRotated(op) if op.issuer() == me => KeyOp::Rotate(op.clone().verify().map_err(fr)?),
+            _ => continue,
+        };
+        own.push(op);
+    }
+    let mut own = own.into_iter();
+    let (Some(secrets), Some(first)) = (secrets, own.next()) else {
+        let made = init_sendable_keyhive(signer).await.map_err(fr)?;
+        if let Some(secrets) = secrets {
+            made.0.import_prekey_secrets(secrets).await.map_err(fr)?;
+        }
+        return Ok(made);
+    };
+    let mut state = PrekeyState::new(first);
+    state.extend(own);
+    let archive = own_keys_archive(secrets, &IndividualState::try_from(state).map_err(fr)?)?;
+    let ciphertexts = MemoryCiphertextStore::new();
+    let rng = Arc::new(futures::lock::Mutex::new(hive::rng()));
+    let hive: SendableRuntimeKeyhive =
+        Keyhive::try_from_archive(&archive, signer, ciphertexts, NoListener, RuntimeKeyline::new(), rng).await.map_err(fr)?;
+    let card = hive.get_existing_contact_card().await;
+    Ok((hive, KeyhivePeerId::from_bytes(me.to_bytes()), card))
+}
+
+/// A Keyhive archive of a device's own keys and nothing else. Keyhive has no
+/// constructor for one, so this writes its documented layout: the header, the
+/// key pairs (which is what the secrets export is), the device's own key
+/// events, then five empty lists. Decoding checks each secret against its key.
+/// It is built at launch and never stored: an archive holds secrets, and the
+/// store may not.
+fn own_keys_archive(secrets: &[u8], own: &IndividualState) -> Result<Archive<ChangeId>, CoreError> {
+    let mut bytes = Archive::<ChangeId>::MAGIC.to_vec();
+    bytes.push(Archive::<ChangeId>::FORMAT);
+    bytes.extend_from_slice(secrets);
+    own.encode_into(&mut bytes);
+    for _ in 0..5 {
+        keyhive_codec::prefixed::encode_len(0, &mut bytes);
+    }
+    Archive::decode(&bytes).map_err(fr)
+}
+
 /// What one `pull` did.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Pulled {
@@ -136,18 +198,16 @@ impl SyncNode {
     }
 
     /// Rebuild from what `secrets`, `events` and `commits` gave out earlier.
-    /// The secrets go in before the events that need them (F-1). Also returns
-    /// how many events could not be applied.
+    /// The secrets go in before the events that need them (F-1). Makes no keys,
+    /// except once for rows from before F-11 (see `hive_for`). Also returns how
+    /// many events could not be applied.
     pub(crate) async fn restore(
         seed: &[u8; 32],
         secrets: Option<&[u8]>,
         events: Events,
         commits: Vec<SavedCommit>,
     ) -> Result<(Self, usize), CoreError> {
-        let (hive, peer, card) = init_sendable_keyhive(groups::signer_from_seed(seed)?).await.map_err(fr)?;
-        if let Some(secrets) = secrets {
-            hive.import_prekey_secrets(secrets).await.map_err(fr)?;
-        }
+        let (hive, peer, card) = hive_for(seed, secrets, &events).await?;
         let pending = hive.ingest_unsorted_static_events(events).await.len();
         let protocol: Arc<Protocol> = Arc::new(HandlerProtocol::new(
             Arc::new(Mutex::new(hive.clone())),
@@ -177,12 +237,11 @@ impl SyncNode {
         Ok((Self { hive, node, keys, storage, signer }, pending))
     }
 
-    /// Keyhive's public events, less this device's own prekeys: a hive makes
-    /// new ones when it is built, and the old ones' secrets are imported.
+    /// Keyhive's public events, this device's own prekeys among them: without
+    /// those, `restore` has to make new ones.
     pub(crate) async fn events(&self) -> Result<Events, CoreError> {
         let all = self.hive.static_events_for_agent(self.hive.id()).await.map_err(fr)?;
-        let own = self.id();
-        let mut kept: Events = all.into_values().filter(|e| not_own_key_op(e, &own)).collect();
+        let mut kept: Events = all.into_values().collect();
         kept.sort_by_key(|e| e.encode().into_bytes());
         Ok(kept)
     }
