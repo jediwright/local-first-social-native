@@ -36,7 +36,15 @@ android {
                 enable = false
             }
         }
+        // The second test app (gap register, G-4): the debug build with an app ID
+        // of its own, so it sits beside the others. It opens a moved copy of the
+        // original app's data. Build it with `./gradlew assembleMoved`.
+        create("moved") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".moved"
+        }
     }
+    sourceSets.getByName("moved").kotlin.srcDir("src/debug/java")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

@@ -111,9 +111,11 @@ Each gap records:
 
 **Where it stands (2027-01-01):** The mover is built, and its code is still local. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, and this branch's own recovery code opened the result. That copy held no documents, so moving documents has only been tested on made-up data.
 
-**Next step:** Build the second test app, which hasn't been started. The evidence notes on stored data are already public.
+**The second test app (F-12):** It is built and installed on the emulator beside the original app and this branch's app, and neither of those changed. It opened the moved copy, recovered the identity and its group with a backup key, and still had both after two restarts.
 
-**Experiments:** F-1, F-4.
+**Next step:** The same on the iPhone, with a copy of its own data. After that, connect encrypted sync and device removal to the moved identity. Neither has been started. The evidence notes on stored data are already public.
+
+**Experiments:** F-1, F-4, F-12.
 
 ---
 

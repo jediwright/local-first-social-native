@@ -1,0 +1,32 @@
+Second test app, built from aa946bf plus this commit's code (build type "moved",
+subduction feature on), run on 2027-01-01. The file it opened is a copy of the
+emulator app's stored test identity and its one group, moved from Keyhive 0.5
+(90fe4a51) to 0.13.0 by the mover. Key prefixes are left out.
+
+== Pixel_9 emulator, Android 17: installed beside the other two apps, first launch
+docs ok: profile=(empty) trust=0 pings=0/0ch threads=0/0msg
+identity: enrolled, no device key yet
+
+== Recover identity, with the backup key the mover made for this copy
+recovery: ok, groups migrated 1, unrecovered 0, device key stored
+group demo: device ADMIN, version 0, members 1
+
+== Closed and opened twice, the same each time
+docs ok: profile=(empty) trust=0 pings=0/0ch threads=0/0msg
+identity: reloaded from Keystore-wrapped seed (32 bytes)
+group demo: device ADMIN, version 0, members 1
+
+== Stored rows afterward
+group:demo 334 bytes, group:demo.keyops 165, identity 501, identity-keyops 495,
+moved-notes 588 (the mover's signed notes, unchanged in size)
+
+== The other apps (original and frontier), before installing and at the end
+database checksum and last update time: the same for both
+crashes of the test app: 0
+
+== Android 11 emulator on a build machine, made-up data, same code
+a file with no documents: recovered, the same after two restarts
+a file with a profile, pings and threads and two groups: both groups recovered;
+  the three documents byte for byte the same after Recover and two restarts
+a backup key of another identity: "seed is not an admin of this identity",
+  and the stored file's checksum did not change

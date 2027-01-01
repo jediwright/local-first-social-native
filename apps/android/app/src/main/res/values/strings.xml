@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">lfs_shell</string>
+    <!-- Set only in the second test app (src/moved). -->
+    <string name="moved_notice" translatable="false"></string>
 </resources>

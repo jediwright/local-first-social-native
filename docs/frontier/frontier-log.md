@@ -582,3 +582,46 @@ checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed wa
               the device's own public prekey events are new in an existing row · keyhive
               version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-12 — a second test app that opens a moved copy
+date:         2027-01-01
+base:         frontier@aa946bf · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can an app beside the original open data moved from Keyhive 0.5 to 0.13, and
+              leave the original as it is?
+tried:        1. Added an Android build type, moved: this branch's debug build with the app ID
+                 social.localfirst.shell.frontier.moved, its own name, a notice at the top, and
+                 backup turned off. `./gradlew assembleMoved` builds it.
+              2. Installed it on the Pixel_9 emulator beside the original app and this
+                 branch's app, and put in a copy of the file the mover made (G-4).
+              3. Recovered the identity in it with a backup key, then closed and opened it
+                 twice.
+              4. Did the same with made-up files on a second emulator, one of them with
+                 documents, and tried a wrong key.
+result:       Held:
+              - The identity and the group recovered, and the device got a key of its own. Both
+                were there after each restart.
+              - The databases and install times of the other two apps did not change.
+              - With made-up data, the profile, pings and threads were byte for byte the same
+                after Recover and two restarts.
+              - A wrong key was refused, and the stored file did not change.
+              To know:
+              - The emulator's copy held no documents, so documents have only been opened from
+                made-up data.
+              - The group's earlier members were stand-ins without keys, so the group has one
+                member, the device.
+              - The sync test section has its own test identity. It isn't connected to the moved
+                one.
+              - The recovery key field now hides what is typed, in every build.
+              - The mover's code is not on this branch.
+              Not run: the iPhone; a physical Android device.
+              Evidence: evidence/F-12/moved-copy.txt.
+gap:          G-4
+outcome:      park — the app stays on this branch, for testing only. main moves once, when
+              Keyhive's new keys are out (G-4)
+checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed warnings; no
+              package changed · cold_keys_are_exported_and_never_persisted pass; extended no,
+              nothing new is stored by the core · keyhive version recorded yes (0.13.0; no
+              local patch) · app IDs: the two earlier ones unchanged, one added (rule 4)
+```

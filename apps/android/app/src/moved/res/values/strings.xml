@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Moved copy</string>
+    <string name="moved_notice" translatable="false">MOVED COPY. Second test app, for testing only.</string>
+</resources>

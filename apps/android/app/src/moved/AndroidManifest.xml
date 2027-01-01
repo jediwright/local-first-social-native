@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The copy stays on this device, and a reinstall starts without it. -->
+    <application
+        android:allowBackup="false"
+        tools:replace="android:allowBackup" />
+
+</manifest>

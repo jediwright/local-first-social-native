@@ -20,7 +20,7 @@ These are never relaxed, however experimental the work.
 1. **No merge into `main`.** Anything kept goes back as a fresh build on `main`.
 2. **Secrets are scanned automatically:** by a pre-commit hook on the developer's machine, by CI on every push, at the end of every experiment, and before anything is offered upstream. The scanner config (`.gitleaks.toml`) includes a rule for bare 32-byte hex seeds, which the default rules miss.
 3. **The test `cold_keys_are_exported_and_never_persisted` is only ever extended.** If an experiment changes what gets stored, the test grows to cover it. It is never loosened or skipped.
-4. **Separate app IDs on every build.** Android `social.localfirst.shell.frontier`; iOS `com.uxminds.lfs.LfsShell.frontier`; iOS Keychain service `social.localfirst.shell.frontier`.
+4. **Separate app IDs on every build.** Android `social.localfirst.shell.frontier`, and `social.localfirst.shell.frontier.moved` for the second test app (F-12); iOS `com.uxminds.lfs.LfsShell.frontier`; iOS Keychain service `social.localfirst.shell.frontier`.
 5. **Test identities only.** No real identity is set up, and no real AT Protocol account is signed into, on a frontier build.
 6. **No seed is ever written into the code.** Tests generate seeds when they run, or derive them from a label when they run. Screenshots and debug output that show key material stay off the repo.
 7. **Debug screens stay out of release builds.** Any screen that shows or deletes secrets is behind a build flag and never compiles into a release configuration.

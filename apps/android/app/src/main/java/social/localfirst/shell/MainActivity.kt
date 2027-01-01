@@ -13,6 +13,7 @@ import android.os.PersistableBundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -35,7 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     threads.value = tr
                     docsStatus.value = docsSummary(p, g, tr)
                 }
+                logMoved(docsSummary(p, g, tr))
                 reloadIdentityIfCustodied(c)
                 // Frontier F-1 step 7: restore the stored F-1 document (debug builds; no-op in release).
                 F1Debug.onLaunch(this@MainActivity, c)
@@ -258,6 +264,7 @@ class MainActivity : ComponentActivity() {
         val seed = SeedCustody.read(this)
         if (seed == null) {
             withContext(Dispatchers.Main) { identityStatus.value = "identity: enrolled, NO device seed custodied (recovery = Run 40)" }
+            logMoved("identity: enrolled, no device key yet")
             return
         }
         val msg = try {
@@ -268,6 +275,7 @@ class MainActivity : ComponentActivity() {
         }
         val snap = snapshot(c)
         withContext(Dispatchers.Main) { identityStatus.value = msg; apply(snap) }
+        logMoved(msg, snap)
     }
 
     /** The ceremony, once. Device seed -> Keystore-wrapped storage; cold keys -> shown once. */
@@ -344,8 +352,10 @@ class MainActivity : ComponentActivity() {
                     identityStatus.value = "identity: RECOVERED — new device seed custodied (${report.deviceKey.deviceSecret.size} bytes)"
                     apply(snap)
                 }
+                logMoved("recovery: ok, groups migrated ${report.groupsMigrated}, unrecovered ${report.groupsUnrecovered.size}, device key ${if (stored) "stored" else "NOT STORED"}", snap)
             } catch (e: Throwable) {
                 withContext(Dispatchers.Main) { recoveryStatus.value = "recovery: error: ${e::class.simpleName}: ${e.message}" }
+                logMoved("recovery: error: ${e::class.simpleName}: ${e.message}")
             }
         }
     }
@@ -380,6 +390,13 @@ class MainActivity : ComponentActivity() {
         deviceLevel = c.deviceGrantLevel(DEMO_GROUP)?.toString() ?: "-",
         members = c.groupMembers(DEMO_GROUP),
     )
+
+    /** Second test app only (G-4): what it opened, to logcat tag "Moved". Status and counts, never key bytes. */
+    private fun logMoved(line: String, s: Snapshot? = null) {
+        if (getString(R.string.moved_notice).isEmpty()) return
+        val group = s?.let { "; group $DEMO_GROUP: device ${it.deviceLevel}, version ${it.version}, members ${it.members.size}" } ?: ""
+        Log.i("Moved", line + group)
+    }
 
     private fun apply(s: Snapshot) {
         membershipVersion.value = s.version
@@ -598,6 +615,9 @@ fun Shell(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Empty except in the second test app (src/moved), which looks the same otherwise.
+        val notice = stringResource(R.string.moved_notice)
+        if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error)
         f7Section()
         Text("lfs_shell — Phase 0 B8/B4/B12", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
@@ -652,6 +672,9 @@ fun Shell(
             onValueChange = { seedHex = it },
             label = { Text("cold admin seed, 64 hex") },
             singleLine = true,
+            // Hidden on screen, and not learned by the keyboard.
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onRecover(seedHex); seedHex = "" }) { Text("Recover identity") }
