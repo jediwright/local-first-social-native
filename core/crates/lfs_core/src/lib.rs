@@ -13,6 +13,8 @@ mod f6_tests;
 pub mod f7_device;
 #[cfg(all(test, feature = "subduction"))]
 mod f7_tests;
+#[cfg(all(test, feature = "subduction"))]
+mod f8_tests;
 pub mod groups;
 mod hive;
 pub mod policy;

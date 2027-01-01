@@ -1,0 +1,118 @@
+Removing a device, through a local relay (subduction_cli, 1fe0c60), macOS
+test f8_tests::f8_a_new_device_right_after_a_removal ... F-7: iphone: synced in 1287 ms, 0 new message(s) · 1 messages · state 36688180 · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 950 ms, 0 new message(s) · 1 messages · state 36688180 · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1279 ms, 1 new message(s) · 1 messages · state 36688180 · 24 key events · 2 commits · 11 key pairs
+F-7: android: synced in 966 ms, 0 new message(s) · 2 messages · state c2e28377 · 25 key events · 3 commits · 12 key pairs
+F-7: iphone: synced in 982 ms, 1 new message(s) · 2 messages · state c2e28377 · 27 key events · 3 commits · 9 key pairs
+F-8: removed Identifier(72376f2cbabfe…; sync to tell the relay
+F-7: iphone: synced in 970 ms, 0 new message(s) · 2 messages · state c2e28377 · 32 key events · 3 commits · 9 key pairs
+F-7: new phone: synced in 1264 ms, 2 new message(s) · 2 messages · state c2e28377 · 40 key events · 3 commits · 11 key pairs
+F-7: new phone: synced in 975 ms, 0 new message(s) · 2 messages · state c2e28377 · 40 key events · 3 commits · 11 key pairs
+test f8_tests::f8_a_removed_device_reads_nothing_new ... F-7: iphone: synced in 1293 ms, 0 new message(s) · 1 messages · state f8fbeda1 · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 956 ms, 0 new message(s) · 1 messages · state f8fbeda1 · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1258 ms, 1 new message(s) · 1 messages · state f8fbeda1 · 24 key events · 2 commits · 11 key pairs
+F-7: iphone: synced in 959 ms, 0 new message(s) · 1 messages · state f8fbeda1 · 29 key events · 2 commits · 9 key pairs
+F-7: tablet: synced in 1269 ms, 1 new message(s) · 1 messages · state f8fbeda1 · 37 key events · 2 commits · 11 key pairs
+F-7: android: synced in 987 ms, 0 new message(s) · 2 messages · state 78896eb1 · 38 key events · 3 commits · 12 key pairs
+F-7: iphone: synced in 993 ms, 1 new message(s) · 2 messages · state 78896eb1 · 40 key events · 3 commits · 9 key pairs
+F-7: iphone: synced in 976 ms, 0 new message(s) · 3 messages · state 873cd28e · 41 key events · 4 commits · 10 key pairs
+F-7: android: synced in 994 ms, 1 new message(s) · 3 messages · state 873cd28e · 39 key events · 4 commits · 12 key pairs
+F-8: removed Identifier(523dd02917ca7…; sync to tell the relay
+F-7: iphone: synced in 991 ms, 0 new message(s) · 4 messages · state 8284c6d6 · 44 key events · 5 commits · 22 key pairs
+F-7: tablet: synced in 1013 ms, 3 new message(s) · 4 messages · state 8284c6d6 · 51 key events · 5 commits · 11 key pairs
+F-7: tablet: synced in 976 ms, 0 new message(s) · 5 messages · state c1968c31 · 52 key events · 6 commits · 12 key pairs
+F-7: iphone: synced in 981 ms, 1 new message(s) · 5 messages · state c1968c31 · 45 key events · 6 commits · 22 key pairs
+F-7: android: this device was removed from the thread: it keeps what it has and gets nothing new · 3 messages · state 873cd28e · 21 key events · 4 commits · 12 key pairs
+F-7: android: this device was removed from the thread: it keeps what it has and gets nothing new · 3 messages · state 873cd28e · 21 key events · 4 commits · 21 key pairs
+F-8: attacker android, everything: opens 4 of the thread's changes
+F-8: attacker android, no removals: opens 4 of the thread's changes
+F-8: attacker android, key changes only: opens 4 of the thread's changes
+F-8: attacker android, key changes less removed keys: opens 4 of the thread's changes
+F-8: attacker android, nothing more: opens 4 of the thread's changes
+F-8: attacker tablet, everything: opens 6 of the thread's changes
+F-8: attacker tablet, no removals: opens 6 of the thread's changes
+F-8: attacker tablet, key changes only: opens 6 of the thread's changes
+F-8: attacker tablet, key changes less removed keys: opens 6 of the thread's changes
+F-8: attacker tablet, nothing more: opens 6 of the thread's changes
+F-7: iphone: synced in 1018 ms, 0 new message(s) · 5 messages · state c1968c31 · 58 key events · 6 commits · 22 key pairs
+F-7: new phone: synced in 1307 ms, 5 new message(s) · 5 messages · state c1968c31 · 75 key events · 6 commits · 11 key pairs
+F-7: new phone: synced in 976 ms, 0 new message(s) · 5 messages · state c1968c31 · 75 key events · 6 commits · 11 key pairs
+F-7: iphone: synced in 1021 ms, 0 new message(s) · 5 messages · state c1968c31 · 68 key events · 6 commits · 22 key pairs
+F-7: tablet: synced in 1060 ms, 0 new message(s) · 5 messages · state c1968c31 · 75 key events · 6 commits · 12 key pairs
+F-7: new phone: synced in 1041 ms, 0 new message(s) · 5 messages · state c1968c31 · 75 key events · 6 commits · 11 key pairs
+test f8_tests::f8_added_again ... F-7: iphone: synced in 1271 ms, 0 new message(s) · 1 messages · state c275d349 · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 957 ms, 0 new message(s) · 1 messages · state c275d349 · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1259 ms, 1 new message(s) · 1 messages · state c275d349 · 24 key events · 2 commits · 11 key pairs
+F-8: removed Identifier(e60e3a1470dc5…; sync to tell the relay
+F-7: iphone: synced in 971 ms, 0 new message(s) · 2 messages · state d2b0b6fb · 29 key events · 3 commits · 10 key pairs
+F-7: android: this device was removed from the thread: it keeps what it has and gets nothing new · 1 messages · state c275d349 · 12 key events · 2 commits · 11 key pairs
+F-7: iphone: synced in 1002 ms, 0 new message(s) · 2 messages · state d2b0b6fb · 32 key events · 3 commits · 10 key pairs
+F-7: android: synced in 1299 ms, 1 new message(s) · 2 messages · state d2b0b6fb · 29 key events · 3 commits · 22 key pairs
+F-7: android: synced in 978 ms, 0 new message(s) · 3 messages · state 97f879c9 · 30 key events · 4 commits · 23 key pairs
+F-7: iphone: synced in 1013 ms, 1 new message(s) · 3 messages · state 97f879c9 · 43 key events · 4 commits · 10 key pairs
+test f8_tests::f8_an_answer_to_a_late_message_survives ... F-7: iphone: synced in 1299 ms, 0 new message(s) · 1 messages · state 284fe2da · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 997 ms, 0 new message(s) · 1 messages · state 284fe2da · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1334 ms, 1 new message(s) · 1 messages · state 284fe2da · 24 key events · 2 commits · 11 key pairs
+F-7: iphone: synced in 1013 ms, 0 new message(s) · 1 messages · state 284fe2da · 29 key events · 2 commits · 9 key pairs
+F-7: tablet: synced in 1324 ms, 1 new message(s) · 1 messages · state 284fe2da · 37 key events · 2 commits · 11 key pairs
+F-8: removed Identifier(637dbb98b0174…; sync to tell the relay
+F-7: android: synced in 1010 ms, 0 new message(s) · 1 messages · state 284fe2da · 37 key events · 2 commits · 11 key pairs
+F-7: android: synced in 1028 ms, 0 new message(s) · 2 messages · state b634ef56 · 38 key events · 3 commits · 12 key pairs
+F-7: tablet: synced in 994 ms, 1 new message(s) · 2 messages · state b634ef56 · 38 key events · 3 commits · 11 key pairs
+F-7: iphone: synced in 1002 ms, 0 new message(s) · 2 messages · state 9289a020 · 43 key events · 4 commits · 10 key pairs
+F-7: tablet: synced in 990 ms, 1 new message(s) · 3 messages · state 9289a020+b634ef56 · 41 key events · 4 commits · 11 key pairs
+F-7: tablet: synced in 976 ms, 0 new message(s) · 4 messages · state abdb8e3e · 42 key events · 5 commits · 12 key pairs
+F-7: iphone: synced in 993 ms, 2 new message(s) · 4 messages · state abdb8e3e · 44 key events · 5 commits · 10 key pairs
+F-7: tablet: synced in 993 ms, 0 new message(s) · 4 messages · state abdb8e3e · 42 key events · 5 commits · 12 key pairs
+F-8: attacker android, everything: opens 3 of the thread's changes
+F-8: attacker android, no removals: opens 3 of the thread's changes
+F-8: attacker android, key changes only: opens 3 of the thread's changes
+F-8: attacker android, key changes less removed keys: opens 3 of the thread's changes
+F-8: attacker android, nothing more: opens 3 of the thread's changes
+test f8_tests::f8_before_everyone_has_heard ... F-7: iphone: synced in 1313 ms, 0 new message(s) · 1 messages · state 8f978518 · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 982 ms, 0 new message(s) · 1 messages · state 8f978518 · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1300 ms, 1 new message(s) · 1 messages · state 8f978518 · 24 key events · 2 commits · 11 key pairs
+F-7: iphone: synced in 971 ms, 0 new message(s) · 1 messages · state 8f978518 · 29 key events · 2 commits · 9 key pairs
+F-7: tablet: synced in 1269 ms, 1 new message(s) · 1 messages · state 8f978518 · 37 key events · 2 commits · 11 key pairs
+F-7: android: synced in 1024 ms, 0 new message(s) · 1 messages · state 8f978518 · 37 key events · 2 commits · 11 key pairs
+F-8: removed Identifier(e145649e0bb00…; sync to tell the relay
+F-7: tablet: synced in 1002 ms, 0 new message(s) · 2 messages · state 7fa18cb8 · 38 key events · 3 commits · 12 key pairs
+F-7: android: synced in 1035 ms, 1 new message(s) · 2 messages · state 7fa18cb8 · 38 key events · 3 commits · 11 key pairs
+F-7: iphone: synced in 1034 ms, 1 new message(s) · 3 messages · state 7fa18cb8+9e3131f0 · 43 key events · 4 commits · 10 key pairs
+F-7: android: this device was removed from the thread: it keeps what it has and gets nothing new · 3 messages · state fb1b0df5 · 12 key events · 4 commits · 13 key pairs
+F-7: tablet: synced in 1039 ms, 1 new message(s) · 4 messages · state 9e3131f0+d82d4e41 · 42 key events · 5 commits · 13 key pairs
+F-7: iphone: synced in 1028 ms, 1 new message(s) · 4 messages · state 9e3131f0+d82d4e41 · 44 key events · 5 commits · 10 key pairs
+F-7: iphone: synced in 1029 ms, 0 new message(s) · 5 messages · state 399451f8 · 45 key events · 6 commits · 11 key pairs
+F-7: tablet: synced in 1052 ms, 1 new message(s) · 5 messages · state 399451f8 · 43 key events · 6 commits · 13 key pairs
+F-7: tablet: synced in 1029 ms, 0 new message(s) · 6 messages · state af0461a3 · 43 key events · 7 commits · 13 key pairs
+F-7: iphone: synced in 1010 ms, 1 new message(s) · 6 messages · state af0461a3 · 45 key events · 7 commits · 11 key pairs
+F-7: tablet: synced in 994 ms, 0 new message(s) · 6 messages · state af0461a3 · 43 key events · 7 commits · 13 key pairs
+F-8: attacker android, everything: opens 5 of the thread's changes
+F-8: attacker android, no removals: opens 5 of the thread's changes
+F-8: attacker android, key changes only: opens 5 of the thread's changes
+F-8: attacker android, key changes less removed keys: opens 5 of the thread's changes
+F-8: attacker android, nothing more: opens 4 of the thread's changes
+F-8: written by a member who hadn't heard yet, and openable by the removed device: 2
+test f8_tests::f8_ways_around_a_removal ... F-7: iphone: synced in 1302 ms, 0 new message(s) · 1 messages · state 9f671cd3 · 13 key events · 2 commits · 9 key pairs
+F-7: iphone: synced in 989 ms, 0 new message(s) · 1 messages · state 9f671cd3 · 16 key events · 2 commits · 9 key pairs
+F-7: android: synced in 1300 ms, 1 new message(s) · 1 messages · state 9f671cd3 · 24 key events · 2 commits · 11 key pairs
+F-7: android: synced in 991 ms, 0 new message(s) · 1 messages · state 9f671cd3 · 27 key events · 2 commits · 11 key pairs
+F-7: friend: synced in 1319 ms, 1 new message(s) · 1 messages · state 9f671cd3 · 37 key events · 2 commits · 11 key pairs
+F-7: iphone: synced in 1023 ms, 0 new message(s) · 1 messages · state 9f671cd3 · 39 key events · 2 commits · 9 key pairs
+F-8: removed Identifier(81acfdc81ca77…; sync to tell the relay
+F-7: iphone: synced in 1005 ms, 0 new message(s) · 2 messages · state 42614c42 · 42 key events · 3 commits · 10 key pairs
+F-7: android: this device was removed from the thread: it keeps what it has and gets nothing new · 1 messages · state 9f671cd3 · 12 key events · 2 commits · 11 key pairs
+F-8: android: this device was removed from the thread: it keeps what it has and gets nothing new
+F-7: friend: reached the relay, but it didn't share the thread: has the other device added this one, and synced? · 1 messages · state 9f671cd3 · 24 key events · 2 commits · 11 key pairs
+F-8: friend: reached the relay, but it didn't share the thread: has the other device added this one, and synced?
+F-8: attacker android, everything: opens 2 of the thread's changes
+F-8: attacker android, no removals: opens 2 of the thread's changes
+F-8: attacker android, key changes only: opens 2 of the thread's changes
+F-8: attacker android, key changes less removed keys: opens 2 of the thread's changes
+F-8: attacker android, nothing more: opens 2 of the thread's changes
+F-8: attacker friend, everything: opens 2 of the thread's changes
+F-8: attacker friend, no removals: opens 2 of the thread's changes
+F-8: attacker friend, key changes only: opens 2 of the thread's changes
+F-8: attacker friend, key changes less removed keys: opens 2 of the thread's changes
+F-8: attacker friend, nothing more: opens 2 of the thread's changes
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out; finished in 107.98s

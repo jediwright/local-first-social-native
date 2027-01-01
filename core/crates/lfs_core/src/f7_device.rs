@@ -297,6 +297,9 @@ mod on {
             if !self.arrived() {
                 return Err(no("the thread hasn't arrived yet: sync first"));
             }
+            if self.node.was_removed(doc).await? {
+                return Err(no("this device was removed from the thread"));
+            }
             let mut all: ThreadsDoc = hydrate(&self.messages).map_err(am)?;
             let list = all.threads.get_mut(THREAD).ok_or_else(|| no("the thread has no message list"))?;
             let mut id = [0u8; 16];
@@ -328,7 +331,9 @@ mod on {
             let _ = self.node.disconnect(peer).await;
             let accepted = result?;
             let got = self.count().saturating_sub(had);
-            let done = if !accepted {
+            let done = if !accepted && self.node.was_removed(doc).await? {
+                "this device was removed from the thread: it keeps what it has and gets nothing new".into()
+            } else if !accepted {
                 "reached the relay, but it didn't share the thread: has the other device added this one, and synced?".into()
             } else {
                 format!("synced in {} ms, {got} new message(s)", began.elapsed().as_millis())
@@ -446,6 +451,27 @@ mod on {
                 },
                 secret_pairs: hive::secret_pairs(&self.node.secrets().await)?.len() as u32,
             })
+        }
+
+        /// Remove the device with this code. No step offers it to a shell yet.
+        #[cfg(test)]
+        pub(crate) async fn remove(&mut self, code: &str) -> Result<F7Pending, CoreError> {
+            let doc = match self.thread {
+                Some((doc, true)) => doc,
+                _ => return Err(no("only the device that started the thread removes others")),
+            };
+            let who = self.node.meet(&unhex(code, CARD, "a device's code")?).await?;
+            if who == self.node.id() {
+                return Err(no("the device that started the thread can't remove itself"));
+            }
+            self.node.remove(who, doc, &mut self.messages).await?;
+            self.stage(format!("removed {}; sync to tell the relay", short(&who)), None).await
+        }
+
+        /// What the removal tests reach into.
+        #[cfg(test)]
+        pub(crate) fn inside(&mut self) -> (&SyncNode, DocumentId, &mut AutoCommit) {
+            (&self.node, self.thread.unwrap().0, &mut self.messages)
         }
 
         /// `Start`, with the relay's key from its card instead of a connection.

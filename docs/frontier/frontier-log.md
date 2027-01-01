@@ -396,3 +396,51 @@ checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allow
               yes, it now also covers the sync rows · keyhive version recorded yes (0.13.0;
               no local patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-8 — removing a device from an encrypted thread
+date:         2026-12-31
+base:         frontier, on F-7 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Once a device is removed from a thread, can it read anything written after that?
+tried:        1. Added removal to f6_sync.rs. It records the thread's heads in the revocation and
+                 also ends the access of anyone the removed device had let in. It is in the
+                 core and its tests only; no screen offers it.
+              2. Ran two to four databases as phones against Subduction's own relay
+                 (f8_tests.rs): an ordinary removal, a relay restart after it, members who are
+                 offline or haven't heard, a device added later, and the device added back.
+              3. Played the attacker: gave the removed device's saved keys every ciphertext and
+                 key event the others held, in five mixes and in its running state, past the
+                 relay and the app's checks. The same search by a member opens everything.
+result:       Held:
+              - Nothing written after the removal opens: not the remover's messages, sent or
+                not, nor those of members who have heard of it, also when the removed device
+                and a member had each just changed their keys.
+              - The relay gives the removed device nothing new and takes nothing from it, also
+                after a relay restart. The app says it was removed, and it keeps what it had.
+              - A device it had let in on its own is out too.
+              To know:
+              - Removal counts from when each writer hears of it. A member who hasn't synced
+                since still writes so that the removed device can read, and until the remover
+                syncs, the relay still delivers it.
+              - Added back, a device also reads what was written while it was out.
+              Broke, fixed here:
+              - The F-7 check of authors, by who may write today, dropped a removed member's
+                earlier messages on any device that hadn't loaded them yet, and everything
+                written after them could not be applied. A change now also counts if someone
+                who may write built on it, or if it was in the thread when its author was
+                removed. That record is believed only from someone who administers the thread;
+                the removed device can sign one too, and a test shows it is ignored.
+              - A late message from a removed device that nobody answered shows only on
+                devices that took it before they heard. Once one of them writes, it shows on
+                all. Not changed.
+              Not run: any device. Not tried: removing the device that started the thread, or
+              a relay that misbehaves.
+              Evidence: evidence/F-8/.
+gap:          none
+outcome:      park — holds in the core; needs a screen and the run on both devices
+checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allowed warnings;
+              no package changed · cold_keys_are_exported_and_never_persisted pass; extended
+              no, nothing new is stored · keyhive version recorded yes (0.13.0; no local
+              patch) · app IDs unchanged yes
+```

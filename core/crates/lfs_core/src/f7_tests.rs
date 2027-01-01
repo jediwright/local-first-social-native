@@ -17,18 +17,18 @@ use std::path::Path;
 const NOW: &str = "2026-12-31T00:00:00Z";
 
 /// A device: its database, and the Keychain or Keystore beside it.
-struct Phone {
-    name: &'static str,
+pub(crate) struct Phone {
+    pub(crate) name: &'static str,
     db: String,
-    core: Core,
-    seed: Vec<u8>,
-    secrets: Vec<u8>,
+    pub(crate) core: Core,
+    pub(crate) seed: Vec<u8>,
+    pub(crate) secrets: Vec<u8>,
     /// Every secrets export so far, for the search of the store.
     exports: Vec<Vec<u8>>,
 }
 
 impl Phone {
-    fn new(db: String, name: &'static str) -> Self {
+    pub(crate) fn new(db: String, name: &'static str) -> Self {
         let core = Core::new(db.clone()).unwrap();
         let mut phone = Self { name, db, core, seed: vec![], secrets: vec![], exports: vec![] };
         phone.run(F7Step::Setup { replace: false }).unwrap();
@@ -36,7 +36,7 @@ impl Phone {
     }
 
     /// What a shell does with a step's result: secrets first, then rows.
-    fn save(&mut self, p: F7Pending) -> F7Pending {
+    pub(crate) fn save(&mut self, p: F7Pending) -> F7Pending {
         if let Some(seed) = &p.device_seed {
             self.seed = seed.clone();
         }
@@ -46,20 +46,20 @@ impl Phone {
         p
     }
 
-    fn run(&mut self, step: F7Step) -> Result<F7Pending, CoreError> {
+    pub(crate) fn run(&mut self, step: F7Step) -> Result<F7Pending, CoreError> {
         let p = self.core.f7_run(step)?;
         Ok(self.save(p))
     }
 
-    fn why(&self, step: F7Step) -> String {
+    pub(crate) fn why(&self, step: F7Step) -> String {
         self.core.f7_run(step).expect_err("refused").to_string()
     }
 
-    fn write(&mut self, text: &str) -> F7Report {
+    pub(crate) fn write(&mut self, text: &str) -> F7Report {
         self.run(note(self.name, text)).unwrap().report
     }
 
-    fn sync(&mut self, link: &str) -> F7Report {
+    pub(crate) fn sync(&mut self, link: &str) -> F7Report {
         let before = self.secrets.clone();
         let r = self.run(F7Step::Sync { relay: link.into() }).unwrap().report;
         assert!(self.secrets == before, "a sync makes no keys, so nothing goes out before its keys are saved");
@@ -67,7 +67,7 @@ impl Phone {
         r
     }
 
-    fn relaunch(&mut self) -> F7Report {
+    pub(crate) fn relaunch(&mut self) -> F7Report {
         self.core = Core::new(self.db.clone()).unwrap();
         let p = self.core.f7_restore(self.seed.clone(), self.secrets.clone()).unwrap();
         let r = self.save(p).report;
@@ -76,11 +76,11 @@ impl Phone {
     }
 }
 
-fn note(name: &str, text: &str) -> F7Step {
+pub(crate) fn note(name: &str, text: &str) -> F7Step {
     F7Step::Write { name: name.into(), text: text.into(), now: NOW.into() }
 }
 
-fn texts(r: &F7Report) -> Vec<&str> {
+pub(crate) fn texts(r: &F7Report) -> Vec<&str> {
     r.messages.iter().map(|m| m.text.as_str()).collect()
 }
 

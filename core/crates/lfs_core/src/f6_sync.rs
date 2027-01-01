@@ -27,6 +27,7 @@ use keyhive_codec::traits::{Decode as _, Encode as _};
 use keyhive_content::encrypted::EncryptedContent;
 use keyhive_content::store::memory::MemoryCiphertextStore;
 use keyhive_core::contact_card::ContactCard;
+use keyhive_core::event::static_event::StaticEvent;
 use keyhive_core::listener::no_listener::NoListener;
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_crypto::identifier::Identifier;
@@ -39,6 +40,7 @@ use sedimentree_core::codec::error::{DecodeError, UnknownSchema};
 use sedimentree_core::depth::CountLeadingZeroBytes;
 use sedimentree_core::id::SedimentreeId;
 use sedimentree_core::loose_commit::{id::CommitId, LooseCommit};
+use std::collections::BTreeMap;
 use std::future::IntoFuture;
 use std::sync::Arc;
 use subduction_core::authenticated::Authenticated;
@@ -113,8 +115,8 @@ pub(crate) struct Pulled {
     pub applied: usize,
     /// Changes held that this device has no key for.
     pub sealed: usize,
-    /// Changes left out: their author may not write, or the content isn't
-    /// the change its commit names.
+    /// Changes left out: their author may not write and nobody who may has
+    /// built on them, or the content isn't the change its commit names.
     pub refused: usize,
 }
 
@@ -254,6 +256,26 @@ impl SyncNode {
         self.hive.add_member(who, doc, level).await.map(|_| ()).map_err(fr)
     }
 
+    /// End `who`'s access to `doc`, and the access of anyone `who` let in.
+    /// The revocation names the changes `am` holds now, so that a device which
+    /// loads the thread later can tell what `who` wrote while still a member.
+    /// Call `pull` first. What `who` has already received stays readable there.
+    pub(crate) async fn remove(
+        &self,
+        who: Identifier,
+        doc: DocumentId,
+        am: &mut automerge::AutoCommit,
+    ) -> Result<(), CoreError> {
+        let heads: Vec<ChangeId> = am.get_heads().iter().map(change_id).collect();
+        self.hive.set_content_heads(doc, heads).await.map_err(fr)?;
+        self.hive.revoke_member(who, false, doc).await.map(|_| ()).map_err(fr)
+    }
+
+    /// Whether this device was a member of `doc` and has learned it no longer is.
+    pub(crate) async fn was_removed(&self, doc: DocumentId) -> Result<bool, CoreError> {
+        Ok(self.hive.revoked_members(doc).await.map_err(fr)?.contains_key(&self.id()))
+    }
+
     /// Encrypt every change of `am` the tree doesn't hold yet, oldest first,
     /// and add each as a commit. Returns how many. Call `pull` first: Keyhive
     /// won't encrypt after a change this device hasn't opened.
@@ -282,8 +304,15 @@ impl SyncNode {
     /// Subduction accepts a commit from anyone who may relay the document and
     /// leaves it to the reader to judge the author, so that check is here.
     /// `check_author: false` exists to show what happens without it. A change
-    /// `am` already holds was judged when it arrived, so it isn't judged again
-    /// by who may write today; it is still opened, because Keyhive writes only
+    /// counts when one of these holds:
+    /// - `am` already has it: it was judged when it arrived;
+    /// - its author may write today;
+    /// - someone who may write today built on it, or it was in the thread when
+    ///   its author was removed (`remove` records that). Without this, a device
+    ///   that loads the thread later would lose a removed member's messages,
+    ///   and with them everything written after.
+    ///
+    /// Every change is opened, counted or not, because Keyhive writes only
     /// after changes it has opened, and that memory ends with the process.
     pub(crate) async fn pull(
         &self,
@@ -292,34 +321,74 @@ impl SyncNode {
         check_author: bool,
     ) -> Result<Pulled, CoreError> {
         let mut out = Pulled::default();
-        let mut changes = Vec::new();
+        let removed = self.was_removed(doc).await?;
+        let mut opened = BTreeMap::new();
+        let mut counts = Vec::new();
         for item in Storage::<Sendable>::load_loose_commits(&self.storage, tree(doc)).await.map_err(fr)? {
             let head = ChangeId::new(item.payload().head());
             let author = Identifier::from_bytes(item.issuer().to_bytes()).map_err(fr)?;
-            let may_write = !check_author
-                || am.get_change_by_hash(&automerge::ChangeHash(*head.commit_id().as_bytes())).is_some()
-                || self.hive.access_for_doc(author, doc).await.map_err(fr)?.is_some_and(|p| p >= Power::Edit);
             let content = match Sealed::decode(item.blob().as_slice()) {
-                Ok(c) if may_write && c.content_ref == head => c,
+                Ok(c) if c.content_ref == head => c,
                 _ => {
                     out.refused += 1;
                     continue;
                 }
             };
-            // Opening a change also lets this device write after it.
-            let Ok(opened) = self.hive.try_decrypt_content(doc, &content).await else {
-                out.sealed += 1;
+            let Ok(envelope) = self.hive.try_decrypt_content(doc, &content).await else {
+                // A removed device loses the keys at its next launch, and still
+                // has the thread as it was.
+                if !(removed && am.get_change_by_hash(&automerge::ChangeHash(*head.commit_id().as_bytes())).is_some()) {
+                    out.sealed += 1;
+                }
                 continue;
             };
-            match automerge::Change::from_bytes(opened.plaintext) {
-                Ok(c) if change_id(&c.hash()) == head => changes.push(c),
-                _ => out.refused += 1,
+            let change = match automerge::Change::from_bytes(envelope.plaintext) {
+                Ok(c) if change_id(&c.hash()) == head => c,
+                _ => {
+                    out.refused += 1;
+                    continue;
+                }
+            };
+            if !check_author
+                || am.get_change_by_hash(&change.hash()).is_some()
+                || self.hive.access_for_doc(author, doc).await.map_err(fr)?.is_some_and(|p| p >= Power::Edit)
+            {
+                counts.push(change.hash());
+            }
+            opened.insert(change.hash(), change);
+        }
+        if counts.len() < opened.len() {
+            counts.extend(self.kept_at_removals(doc).await?);
+        }
+        // A change that counts brings everything it was built on.
+        let mut changes = BTreeMap::new();
+        while let Some(hash) = counts.pop() {
+            if let Some(change) = opened.remove(&hash) {
+                counts.extend(change.deps());
+                changes.insert(hash, change);
             }
         }
+        out.refused += opened.len();
         let before = am.get_changes(&[]).len();
-        am.apply_changes(changes).map_err(|e| CoreError::Automerge(e.to_string()))?;
+        am.apply_changes(changes.into_values().collect::<Vec<_>>()).map_err(|e| CoreError::Automerge(e.to_string()))?;
         out.applied = am.get_changes(&[]).len() - before;
         Ok(out)
+    }
+
+    /// The thread's heads as each removal recorded them. Only a removal signed
+    /// by someone who administers `doc` today is believed: a removed member can
+    /// sign one too, naming whatever it likes.
+    async fn kept_at_removals(&self, doc: DocumentId) -> Result<Vec<automerge::ChangeHash>, CoreError> {
+        let mut heads = Vec::new();
+        for event in self.hive.static_events_for_agent(self.hive.id()).await.map_err(fr)?.into_values() {
+            let StaticEvent::Revoked(signed) = event else { continue };
+            let removal = signed.verify().map_err(fr)?;
+            let Some(kept) = removal.payload().retain.get(&Identifier::from(doc)) else { continue };
+            if self.hive.access_for_doc(removal.issuer(), doc).await.map_err(fr)? == Some(Power::Admin) {
+                heads.extend(kept.as_slice().iter().map(|c| automerge::ChangeHash(*c.commit_id().as_bytes())));
+            }
+        }
+        Ok(heads)
     }
 
     /// The ciphertext held for `doc`, as the relay holds it.
@@ -327,6 +396,25 @@ impl SyncNode {
     pub(crate) async fn blobs(&self, doc: DocumentId) -> Vec<Vec<u8>> {
         let items = Storage::<Sendable>::load_loose_commits(&self.storage, tree(doc)).await.unwrap();
         items.iter().map(|i| i.blob().as_slice().to_vec()).collect()
+    }
+
+    /// Every Keyhive event this device knows, unfiltered.
+    #[cfg(test)]
+    pub(crate) async fn all_events(&self) -> Events {
+        self.hive.static_events_for_agent(self.hive.id()).await.unwrap().into_values().collect()
+    }
+
+    /// Which of `commits` this device can open, past every check but the keys.
+    #[cfg(test)]
+    pub(crate) async fn opens(&self, commits: &[SavedCommit]) -> std::collections::BTreeSet<automerge::ChangeHash> {
+        let mut out = std::collections::BTreeSet::new();
+        for (doc, _, blob) in commits {
+            let content = Sealed::decode(blob.as_slice()).unwrap();
+            if self.hive.try_decrypt_content(*doc, &content).await.is_ok() {
+                out.insert(automerge::ChangeHash(*content.content_ref.commit_id().as_bytes()));
+            }
+        }
+        out
     }
 }
 
