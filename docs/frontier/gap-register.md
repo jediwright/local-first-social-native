@@ -98,7 +98,20 @@ Each gap records:
 
 **At Keyhive 0.13.0 (F-4):** This happened. Keyhive replaced `bincode` with its own canonical encoding, and a delegation now signs different content. A row stored earlier can't be converted, because the key that signed a document's first delegations is destroyed when the document is made, so nobody can sign them again. On this branch that means a new test identity. An app with real users would need a way to move people to a new identity. This is the "Long Now" ideal in Ink & Switch's [local-first essay](https://www.inkandswitch.com/essay/local-first/) ([overview](https://www.inkandswitch.com/local-first-software/)): people should still be able to open their data years later. Documents saved by Automerge are unaffected.
 
-**Next step:** Keep local; the evidence notes are already public. Before real use, decide how a person moves to a new identity when the format changes.
+**Decision (2027-01-01):** When a new Keyhive version can't read the stored identity and groups, a person moves with a mover, not a converter, because a group's first permission can't be signed again.
+
+- **The mover:** it reads the old data with the old Keyhive version, makes a new identity and new groups with the new version, and copies the content. It never changes the old data.
+- **Linking old to new:** a note signed by an Admin key of the old identity or group links each old ID to its new one. When the kind of key changes, as Keyhive [plans for 2027](https://www.inkandswitch.com/keyhive/notebook/09/), each person gets new keys, and a note signed by both the old and the new key links them. Where both versions use the same kind of key, people keep the keys they hold.
+- **When only some data is unreadable:** if the new version still reads the identity and groups, they stay, and only the data it can't read is carried over.
+- **Practice on copies only:** the apps and data on the test devices stay as they are. The mover is tried on made-up data and on copies of the stored data, from 0.5 to 0.13. Only one copy is ever used for real.
+- **A second test app:** a separate app, built from `frontier`'s code with its own app ID, is installed beside the original and opens a copy of its data. The move to 0.13 can be tested there without waiting for the new keys. Encrypted sync and device removal come along, but on `frontier` they still use a test identity of their own, so connecting them to the moved identity is a later step. This app is for testing only, and the original isn't replaced.
+- **One real move:** `main` stays on `90fe4a51` until the app moves once, to a Keyhive release with the new keys, after that move has been tested. The old data is kept until then. This replaces the log's notes that `main` waits for Keyhive 0.13.0 (F-9 to F-11): encrypted sync and device removal reach `main` with that same release.
+- **Not carried over:** permission history, and content the device can't open. Recovery from a lost device is separate.
+- **Revisit if** the new keys slip well past early 2027 or their design changes, Keyhive adds support for reading older formats, or `main` needs a security fix that only a newer Keyhive has.
+
+**Where it stands (2027-01-01):** The mover is built, and its code is still local. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, and this branch's own recovery code opened the result. That copy held no documents, so moving documents has only been tested on made-up data.
+
+**Next step:** Build the second test app, which hasn't been started. The evidence notes on stored data are already public.
 
 **Experiments:** F-1, F-4.
 
