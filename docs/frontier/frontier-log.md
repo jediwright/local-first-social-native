@@ -444,3 +444,41 @@ checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allow
               no, nothing new is stored · keyhive version recorded yes (0.13.0; no local
               patch) · app IDs unchanged yes
 ```
+
+```
+exp:          F-9 — one encrypted thread synced between an iPhone and Android
+date:         2027-01-01 (started 2026-12-31)
+base:         frontier@43d93e2 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Does what F-7 found in the core hold in the app on both devices?
+tried:        Built the app from 43d93e2 with the subduction feature for the iPhone 17 Pro and
+              the Android emulator, and ran Subduction's own relay on the Mac. The iPhone
+              reached it over Wi-Fi, the emulator through adb reverse. The iPhone started a
+              thread and added the emulator, which joined with the thread's code. Each wrote
+              a message and synced. Then the relay was stopped, each wrote one more, both apps
+              were closed and opened again, the relay was restarted, and both synced.
+result:       Held on both:
+              - Both ended with the same four messages in the same order, at the same document
+                heads, with nothing sealed, refused or pending.
+              - Each kept its thread and its own offline message through a full close, and the
+                relay carried on after a restart with its key and data.
+              - With the relay off, a message is still written and saved. The emulator's log
+                shows the sync failing with "couldn't reach the relay".
+              - The relay's files and log hold none of the four messages as text.
+              - A sync took 0.9 to 1.5 seconds.
+              To know:
+              - The first Start thread on the iPhone didn't take and the second did. Probably
+                iOS was still asking for local network access; the cause wasn't confirmed.
+              - The stored key pairs grew by nine at every launch, as F-7 said they would.
+              Not run: a physical Android device; the iPhone's offline error wasn't captured.
+              Not tried: removing a device (F-8, core only), a relay beyond this Mac, or
+              syncing without a tap.
+              Evidence: evidence/F-9/devices.txt.
+gap:          none
+outcome:      promote — closes F-7's open question, so encrypted sync is a candidate for main.
+              main should wait for Keyhive 0.13.0 (F-5), a way to remove a device in the app
+              (F-8), and key storage that doesn't grow at every launch
+checks:       gitleaks clean · cargo audit: as in F-8, no package changed ·
+              cold_keys_are_exported_and_never_persisted pass (F-8, same code); extended no ·
+              keyhive version recorded yes (0.13.0; no local patch) · app IDs unchanged yes
+```

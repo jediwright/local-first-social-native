@@ -1,0 +1,75 @@
+Frontier app built from 43d93e2 with the subduction feature (debug), run from
+2026-12-31 into 2027-01-01. Relay: subduction_cli (1fe0c60) on the Mac, no TLS.
+Identifiers are shortened to prefixes and device codes are left out.
+
+== iPhone 17 Pro, copied from the screens
+F-7: synced in 1511 ms
+device 83d0afe016fcc · started e2243ec2b5467d82 · state eac22ae4
+messages 1 · sealed 0 · refused 0 · pending 0
+F-7: added 8f977418456bc, then synced in 1269 ms; same state
+F-7: synced in 1421 ms, 1 new message(s)
+state c7aaa399 · messages 2 · sealed 0 · refused 0 · pending 0
+key events 26 · changes 3 · secret pairs 18
+  iPhone: hello from iphone
+  Android: hello from android
+(relay stopped, one message written, app closed and opened again)
+F-7: reloaded what was saved
+state 4e09a786 · messages 3 · sealed 0 · refused 0 · pending 0
+key events 26 · changes 4 · secret pairs 36
+  iPhone: hello from iphone
+  Android: hello from android
+  iPhone: offline iPhone
+(relay started again with the same key and data)
+F-7: synced in 1035 ms, 1 new message(s)
+state 4e09a786+ee20ad78 · messages 4 · sealed 0 · refused 0 · pending 0
+key events 44 · changes 5 · secret pairs 36
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+  iPhone: offline iPhone
+
+== Android emulator (Pixel_9, Android 17), the app's own log
+F-7: not set up (tap Set up)
+F-7: set up a new test identity
+device 8f977418456bc · no thread · state empty
+F-7: made this device's code
+F-7: reloaded what was saved
+F-7: joined; sync to fetch the messages
+joined e2243ec2b5467d82 · state empty
+F-7: synced in 1252 ms, 1 new message(s)
+state eac22ae4 · messages 1 · sealed 0 · refused 0 · pending 0
+key events 33 · changes 2 · secret pairs 20
+  iPhone: hello from iphone
+F-7: wrote a message; sync to send it
+state c7aaa399 · messages 2 · sealed 0 · refused 0 · pending 0
+key events 34 · changes 3 · secret pairs 21
+F-7: synced in 940 ms, 0 new message(s)
+state c7aaa399 · messages 2
+(relay stopped)
+F-7: wrote a message; sync to send it
+state ee20ad78 · messages 3 · sealed 0 · refused 0 · pending 0
+F-7 sync failed: couldn't reach the relay at ws://127.0.0.1:8097/: HandshakeIncomplete
+F-7 join failed: this device already joined a thread
+F-7: reloaded what was saved
+state ee20ad78 · messages 3 · sealed 0 · refused 0 · pending 0
+key events 34 · changes 4 · secret pairs 30
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+(relay started again with the same key and data)
+F-7: synced in 953 ms, 1 new message(s)
+state 4e09a786+ee20ad78 · messages 4 · sealed 0 · refused 0 · pending 0
+key events 52 · changes 5 · secret pairs 30
+  iPhone: hello from iphone
+  Android: hello from android
+  Android: offline Android
+  iPhone: offline iPhone
+crash lines for the app: 0
+
+== Relay files and log, searched for message text
+files 63, bytes 71573
+control, a planted file: found
+hello from iphone: 0 files
+hello from android: 0 files
+offline iPhone: 0 files
+offline Android: 0 files
