@@ -11,12 +11,15 @@ name = "lfs_core"
 
 [features]
 default = []
-# B5 - Subduction, off by default. Exercised from F-6 on (frontier) by
-# `f6_sync`; the shells don't build with it yet.
+# B5 - Subduction, off by default: `f6_sync` and `f7_device` (frontier). A shell
+# build turns it on with LFS_FEATURES=subduction (Makefile.toml).
 subduction = [
-    "dep:subduction_keyhive", "dep:subduction_iroh", "dep:subduction_core", "dep:subduction_crypto",
+    "dep:subduction_keyhive", "dep:subduction_core", "dep:subduction_crypto",
     "dep:subduction_websocket", "dep:sedimentree_core", "dep:async-lock", "dep:futures",
 ]
+# Subduction over Iroh, on its own: nothing here uses it, and the phones
+# shouldn't have to build it.
+subduction-iroh = ["subduction", "dep:subduction_iroh"]
 
 [dependencies]
 # B2 - Automerge. samod 0.16 and autosurgeon 0.14 -> automerge 0.12. Pin decision: see observation log.
@@ -64,7 +67,7 @@ subduction_iroh    = { git = "https://github.com/inkandswitch/subduction", rev =
 # B6 - FFI
 uniffi = "0.32"
 # runtime
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 thiserror = "2"
 
 [dev-dependencies]

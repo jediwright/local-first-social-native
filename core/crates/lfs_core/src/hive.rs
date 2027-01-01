@@ -25,18 +25,63 @@ use keyline_memory::MemoryKeyline;
 use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// What Keyhive names a piece of content by: Subduction's `ChangeId`, so a
+/// revocation that records content heads means the same thing here, on the
+/// other device and on the relay (F-6 showed that 32 bare bytes don't).
+/// `subduction_keyhive` is optional, so a build without it uses `PlainRef`,
+/// which encodes identically: stored rows don't depend on the build.
+#[cfg(feature = "subduction")]
+pub(crate) type ContentRef = subduction_keyhive::change_id::ChangeId;
+#[cfg(not(feature = "subduction"))]
+pub(crate) type ContentRef = PlainRef;
+
+pub(crate) fn content_ref(hash: [u8; 32]) -> ContentRef {
+    #[cfg(feature = "subduction")]
+    return ContentRef::new(sedimentree_core::loose_commit::id::CommitId::new(hash));
+    #[cfg(not(feature = "subduction"))]
+    PlainRef(hash)
+}
+
+/// `ChangeId` without the dependency: length-prefixed, 32 bytes only.
+#[cfg(any(test, not(feature = "subduction")))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct PlainRef(pub [u8; 32]);
+
+#[cfg(any(test, not(feature = "subduction")))]
+impl Encode for PlainRef {
+    fn encode_into(&self, out: &mut Vec<u8>) {
+        keyhive_codec::prefixed::encode_bytes(&self.0, out);
+    }
+}
+
+#[cfg(any(test, not(feature = "subduction")))]
+impl Decode for PlainRef {
+    fn decode(bytes: &[u8]) -> Result<Self, keyhive_codec::error::DecodeError> {
+        keyhive_codec::traits::decode_exact(bytes)
+    }
+}
+
+#[cfg(any(test, not(feature = "subduction")))]
+impl StreamDecode for PlainRef {
+    fn decode_next(bytes: &[u8]) -> Result<(Self, &[u8]), keyhive_codec::error::DecodeError> {
+        let (id, rest) = keyhive_codec::prefixed::decode_bytes(bytes)?;
+        let id = id.try_into().map_err(|_| keyhive_codec::error::DecodeError::InvalidField("content ref length"))?;
+        Ok((Self(id), rest))
+    }
+}
+
 pub(crate) type Rng = UnwrapErr<SysRng>;
 pub(crate) type Hive = Keyhive<
     Sendable,
     MemorySigner,
-    [u8; 32],
+    ContentRef,
     Vec<u8>,
-    MemoryCiphertextStore<[u8; 32], Vec<u8>>,
+    MemoryCiphertextStore<ContentRef, Vec<u8>>,
     NoListener,
     Rng,
-    MemoryKeyline<ContentHeads<[u8; 32]>>,
+    MemoryKeyline<ContentHeads<ContentRef>>,
 >;
-pub(crate) type Event = StaticEvent<[u8; 32]>;
+pub(crate) type Event = StaticEvent<ContentRef>;
 pub(crate) type Events = Vec<Event>;
 
 pub(crate) fn rng() -> Rng {
@@ -152,4 +197,22 @@ pub(crate) fn secret_pairs(export: &[u8]) -> Result<BTreeMap<[u8; 32], [u8; 32]>
         .iter()
         .map(|(pk, sk)| (pk.to_bytes(), sk.as_slice().try_into().expect("a secret is 32 bytes")))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The label every build stores and sends: one length byte, then the hash.
+    /// Run with and without the `subduction` feature, this pins both types to
+    /// the same bytes.
+    #[test]
+    fn content_refs_encode_alike_in_every_build() {
+        let hash = [9u8; 32];
+        let bytes = content_ref(hash).encode().into_bytes();
+        assert_eq!(bytes, PlainRef(hash).encode().into_bytes());
+        assert_eq!(bytes.len(), 33);
+        assert_eq!(ContentRef::decode(&bytes).unwrap(), content_ref(hash));
+        assert!(ContentRef::decode(&hash).is_err(), "32 bare bytes, the old label, are refused");
+    }
 }

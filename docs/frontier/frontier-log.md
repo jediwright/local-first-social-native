@@ -347,3 +347,52 @@ checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allow
               stored · keyhive version recorded yes (0.13.0; no local patch) · app IDs
               unchanged yes
 ```
+
+```
+exp:          F-7 — one encrypted thread between two devices: what the app needs first
+date:         2026-12-31
+base:         frontier@2869748 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can the app keep its sync state across restarts without storing a secret, and
+              sync a thread that only one device may start?
+tried:        1. Named changes the way Subduction does (ChangeId) everywhere the app uses
+                 Keyhive. The label is part of the ciphertext, so F-1 content rows got a new
+                 tag, .kh.v2.
+              2. Added f7_device.rs: a test identity of its own, and one step per tap (set
+                 up, start, show code, add, join, write, sync). Keyhive's events, the
+                 encrypted changes and the thread are stored in four rows, written together.
+                 As in F-1, a step returns the secrets, the shell saves them, and only then
+                 are the rows written.
+              3. A device starts a thread or joins one, never both. One that joined can't
+                 write until the starter's first change has arrived.
+              4. Added a sync test screen to both shells, debug builds only, and
+                 LFS_FEATURES=subduction to the device build tasks. Sync stays out otherwise.
+              5. Ran two databases as two phones against Subduction's own relay.
+result:       Held:
+              - Both ended with the same five messages in the same order, through relaunches
+                before and after syncs, writes on both sides while the relay was down, a
+                relay restart, and a sync whose result was never saved.
+              - Neither database holds a seed or a prekey secret, and the relay's files hold no
+                message text.
+              - Identities and groups stored by the previous build still load, and its groups
+                keep their members and levels.
+              - The generated bindings are identical with and without the feature.
+              Broke, or to know:
+              - F-1 content stored by an earlier build is refused, so the F-1 section needs
+                Set up again. The identity and groups don't.
+              - Keyhive makes new prekeys each time it is rebuilt, and the next sync
+                publishes them. A device that didn't save them after a relaunch couldn't
+                open what was later encrypted to them, so a relaunch saves secrets too. The
+                export grows by nine key pairs each time, and every step rewrites all four
+                rows. Fine for a test, not for real use.
+              Not run: the two devices. Not tried: removing a device; a new device loading a
+              thread after a writer was removed, where the check of authors by current access
+              would drop that writer's old messages.
+              Evidence: evidence/F-7/.
+gap:          none
+outcome:      park — holds in the core, and both apps build; needs the run on both devices
+checks:       gitleaks clean · cargo audit: 0 vulnerabilities, the same 5 allowed warnings;
+              no package changed · cold_keys_are_exported_and_never_persisted pass; extended
+              yes, it now also covers the sync rows · keyhive version recorded yes (0.13.0;
+              no local patch) · app IDs unchanged yes
+```

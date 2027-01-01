@@ -6,10 +6,13 @@ pub mod ceremony;
 pub mod docs;
 pub mod f1_device;
 #[cfg(feature = "subduction")]
-#[allow(dead_code)] // driven by `f6_tests` only, until a shell uses it
+#[allow(dead_code)] // some of it is driven by `f6_tests` only
 mod f6_sync;
 #[cfg(all(test, feature = "subduction"))]
 mod f6_tests;
+pub mod f7_device;
+#[cfg(all(test, feature = "subduction"))]
+mod f7_tests;
 pub mod groups;
 mod hive;
 pub mod policy;
@@ -145,6 +148,9 @@ pub struct Core {
     /// Frontier (F-1, step 7) — the separate F-1 hive (plan D1(a)); never
     /// the identity's device hive.
     f1: Mutex<Option<f1_device::F1Hive>>,
+    /// Frontier (F-7) — the synced test thread; its own identity, never the
+    /// identity's device hive.
+    f7: Mutex<Option<f7_device::F7Side>>,
 }
 
 /// Frontier (F-1, step 7) — the device surface for encrypted content on a
@@ -185,6 +191,32 @@ impl Core {
 
     pub fn f1_present(&self) -> bool {
         f1_device::present(self.store.as_ref())
+    }
+}
+
+/// Frontier (F-7) — one encrypted thread synced between two devices
+/// (`f7_device` module docs). Blocking; shells call these off-main. After
+/// `f7_run` or `f7_restore`, save the returned secrets, then call `f7_commit`. Without
+/// the `subduction` feature every call but `f7_present` is an error.
+#[uniffi::export]
+impl Core {
+    pub fn f7_run(&self, step: f7_device::F7Step) -> Result<f7_device::F7Pending, CoreError> {
+        f7_device::F7Side::run(&mut self.f7.lock().unwrap(), self.store.as_ref(), step)
+    }
+
+    pub fn f7_commit(&self) -> Result<(), CoreError> {
+        f7_device::F7Side::commit(&mut self.f7.lock().unwrap(), self.store.as_ref())
+    }
+
+    pub fn f7_restore(&self, device_seed: Vec<u8>, prekey_secrets: Vec<u8>) -> Result<f7_device::F7Pending, CoreError> {
+        let mut slot = self.f7.lock().unwrap();
+        let (side, pending) = f7_device::F7Side::restore(self.store.as_ref(), &device_seed, &prekey_secrets)?;
+        *slot = Some(side);
+        Ok(pending)
+    }
+
+    pub fn f7_present(&self) -> bool {
+        matches!(self.store.read_tagged(storage::ROW_SYNC_THREAD), Ok(Some(_)))
     }
 }
 
@@ -479,6 +511,7 @@ impl Core {
             next: Mutex::new(1),
             device: Mutex::new(None),
             f1: Mutex::new(None),
+            f7: Mutex::new(None),
         })
     }
 

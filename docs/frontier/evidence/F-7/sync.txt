@@ -1,0 +1,14 @@
+Two databases as two phones, through a local relay (subduction_cli, 1fe0c60), macOS
+test f7_tests::f7_two_phones ... F-7: iphone: synced in 1255 ms, 0 new message(s) · 1 messages · state 06614ff5 · 13 key events · 2 commits · 18 key pairs
+F-7: a device's code is 341 characters
+F-7: android: reached the relay, but it didn't share the thread: has the other device added this one, and synced? · 0 messages · state empty · 0 key events · 0 commits · 20 key pairs
+F-7: iphone: synced in 1280 ms, 0 new message(s) · 1 messages · state 06614ff5 · 17 key events · 2 commits · 27 key pairs
+F-7: android: synced in 1262 ms, 1 new message(s) · 1 messages · state 06614ff5 · 34 key events · 2 commits · 29 key pairs
+F-7: android: synced in 970 ms, 0 new message(s) · 2 messages · state 11f8ba19 · 35 key events · 3 commits · 39 key pairs
+F-7: iphone: synced in 1338 ms, 1 new message(s) · 2 messages · state 11f8ba19 · 36 key events · 3 commits · 36 key pairs
+F-7: iphone: synced in 1346 ms, 0 new message(s) · 3 messages · state f1d8084f · 45 key events · 4 commits · 45 key pairs
+F-7: android: synced in 1336 ms, 1 new message(s) · 5 messages · state bc08bfe3+f1d8084f · 62 key events · 6 commits · 57 key pairs
+F-7: iphone: synced in 1044 ms, 2 new message(s) · 5 messages · state bc08bfe3+f1d8084f · 63 key events · 6 commits · 45 key pairs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 69 filtered out; finished in 17.77s
+The F-6 relay tests, same build
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 5.88s

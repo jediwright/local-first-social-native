@@ -1,0 +1,5 @@
+Rows written by the build before F-7 (2869748), read by the F-7 core. Linux, keyhive_core 0.13.0,
+throwaway test identity, fingerprints as printed by the test.
+f1:doc.content is keyhive.encrypted-content.kh.v1, refused; the other four rows re-encode byte for byte
+group 36f567fe97ba7d28 Admin (device), group b13f0ed19eecb69c Read, group b563c8aa2a3c2a6f Edit
+test f1_cross_version::f1_read_rows ... ok

@@ -164,23 +164,21 @@ object F1Debug {
     }
 }
 
+object F1Custody : DebugCustody("lfs-f1-wrap", "f1DeviceSeed", "f1PrekeySecrets")
+
 /**
- * F-1 custody: the F-1 device seed and prekey secrets, each wrapped under an
- * AES-256-GCM key generated in AndroidKeyStore (alias lfs-f1-wrap, not
+ * Custody for a debug screen: its device seed and prekey secrets, each wrapped
+ * under an AES-256-GCM key generated in AndroidKeyStore (under [alias], not
  * exportable), stored base64 as iv:ciphertext in the app's own preferences.
  * Separate from SeedCustody (the identity seed), which is unchanged.
  */
-object F1Custody {
-    private const val ALIAS = "lfs-f1-wrap"
-    private const val SEED = "f1DeviceSeed"
-    private const val SECRETS = "f1PrekeySecrets"
-
+open class DebugCustody(private val alias: String, private val seedName: String, private val secretsName: String) {
     private fun wrapKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
         val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         kg.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -205,8 +203,8 @@ object F1Custody {
     /** Synchronous: returns true only once the values are on disk. */
     fun save(ctx: Context, seed: ByteArray?, secrets: ByteArray): Boolean = try {
         val e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        seed?.let { e.putString(SEED, wrap(it)) }
-        e.putString(SECRETS, wrap(secrets))
+        seed?.let { e.putString(seedName, wrap(it)) }
+        e.putString(secretsName, wrap(secrets))
         e.commit()
     } catch (e: Throwable) {
         false
@@ -218,8 +216,8 @@ object F1Custody {
         null
     }
 
-    fun seed(ctx: Context): ByteArray? = read(ctx, SEED)
-    fun secrets(ctx: Context): ByteArray? = read(ctx, SECRETS)
+    fun seed(ctx: Context): ByteArray? = read(ctx, seedName)
+    fun secrets(ctx: Context): ByteArray? = read(ctx, secretsName)
 
     /** Where the wrap key lives. Expected to be software on the emulator. */
     fun securityLevel(): String = try {

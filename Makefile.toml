@@ -10,6 +10,9 @@ default_to_workspace = false
 [env]
 CORE_DIR = "core"
 LIB = "lfs_core"
+# Optional core features for the device builds. Empty by default, so nothing
+# syncs. `LFS_FEATURES=subduction cargo make ...` builds the F-7 test (debug only).
+LFS_FEATURES = { value = "", condition = { env_not_set = ["LFS_FEATURES"] } }
 
 [tasks.test]
 description = "Host: unit tests (B1/B2/B3). B4 live resolve is #[ignore] — see test-network."
@@ -31,7 +34,7 @@ description = "Android: cross-compile cdylib for arm64 + x86_64 (requires cargo-
 script = '''
 set -e
 cd "${CORE_DIR}"
-cargo ndk -t arm64-v8a -t x86_64 -o ../bindings/kotlin/jniLibs build -p "${LIB}" --release
+cargo ndk -t arm64-v8a -t x86_64 -o ../bindings/kotlin/jniLibs build -p "${LIB}" --release --features "${LFS_FEATURES}"
 '''
 
 [tasks.bindgen-kotlin]
@@ -50,8 +53,8 @@ script = '''
 set -e
 cd "${CORE_DIR}"
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
-cargo build -p "${LIB}" --release --target aarch64-apple-ios
-cargo build -p "${LIB}" --release --target aarch64-apple-ios-sim
+cargo build -p "${LIB}" --release --features "${LFS_FEATURES}" --target aarch64-apple-ios
+cargo build -p "${LIB}" --release --features "${LFS_FEATURES}" --target aarch64-apple-ios-sim
 cargo run -p uniffi-bindgen -- generate \
   --library target/aarch64-apple-ios/release/lib${LIB}.a --language swift --out-dir ../bindings/swift/generated
 rm -rf ../bindings/swift/include ../bindings/swift/lfs_coreFFI.xcframework

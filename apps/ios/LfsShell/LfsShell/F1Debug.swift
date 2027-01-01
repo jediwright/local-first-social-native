@@ -14,8 +14,8 @@ import os
 ///
 /// The F-1 hive is separate from the identity ceremony (plan D1(a)). Its device
 /// seed and exported prekey secrets are kept as two Keychain generic-password
-/// items (`F1Custody`), written with SecItemUpdate or SecItemAdd, which return
-/// only once the item is stored. After every change the secrets are saved
+/// items (`DebugCustody.f1`), written with SecItemUpdate or SecItemAdd, which
+/// return only once the item is stored. After every change the secrets are saved
 /// before the rows are committed (plan D2(a)). On launch the stored document is
 /// restored with the secrets imported first. Status goes to the screen, to
 /// os_log (subsystem com.uxminds.lfs.LfsShell.frontier, category F1) and to
@@ -35,10 +35,10 @@ final class F1Debug: ObservableObject {
     func onLaunch(_ core: Core) {
         run(core, "launch") { c in
             guard c.f1Present() else { return "F-1 launch: no stored document (tap Set up)" }
-            guard let seed = F1Custody.seed() else { return "F-1 launch: rows present, no custodied F-1 seed" }
+            guard let seed = DebugCustody.f1.seed() else { return "F-1 launch: rows present, no custodied F-1 seed" }
             do {
-                let r = try c.f1Restore(deviceSeed: seed, prekeySecrets: F1Custody.secrets(), mode: .importFirst)
-                return "F-1 launch: " + F1Debug.text(r) + "\n" + F1Custody.protection()
+                let r = try c.f1Restore(deviceSeed: seed, prekeySecrets: DebugCustody.f1.secrets(), mode: .importFirst)
+                return "F-1 launch: " + F1Debug.text(r) + "\n" + DebugCustody.f1.protection()
             } catch {
                 return "F-1 launch: restore error: \(String(describing: error))"
             }
@@ -66,10 +66,10 @@ final class F1Debug: ObservableObject {
             }
             var s = text(p.report)
             if save {
-                guard F1Custody.save(seed: p.deviceSeed, secrets: p.prekeySecrets) else {
+                guard DebugCustody.f1.save(seed: p.deviceSeed, secrets: p.prekeySecrets) else {
                     return s + "\nSECRETS NOT SAVED — rows not committed"
                 }
-                s += "\nsecrets saved (\(F1Custody.protection()))"
+                s += "\nsecrets saved (\(DebugCustody.f1.protection()))"
             } else {
                 s += "\nsecrets NOT re-saved (staged failure)"
             }
@@ -131,9 +131,9 @@ struct F1Section: View {
                 Button("Restore") {
                     let m = f1.mode
                     f1.run(core(), "restore") { c in
-                        guard let seed = F1Custody.seed() else { return "F-1 restore: no custodied F-1 seed" }
+                        guard let seed = DebugCustody.f1.seed() else { return "F-1 restore: no custodied F-1 seed" }
                         do {
-                            return F1Debug.text(try c.f1Restore(deviceSeed: seed, prekeySecrets: F1Custody.secrets(), mode: m))
+                            return F1Debug.text(try c.f1Restore(deviceSeed: seed, prekeySecrets: DebugCustody.f1.secrets(), mode: m))
                         } catch {
                             return "F-1 restore error: \(String(describing: error))"
                         }
@@ -159,30 +159,32 @@ struct F1Section: View {
     }
 }
 
-/// F-1 custody: the F-1 device seed and prekey secrets as two generic-password
-/// items under the frontier Keychain service (charter rule 4), accounts
-/// f1DeviceSeed and f1PrekeySecrets, class WhenUnlockedThisDeviceOnly (D4:
-/// same as the identity seed; never synced, never restored to another
-/// device). Separate from `Keychain` (the identity seed), which is unchanged.
+/// Custody for a debug screen: its device seed and prekey secrets as two
+/// generic-password items under the frontier Keychain service (charter rule 4),
+/// class WhenUnlockedThisDeviceOnly (D4: same as the identity seed; never
+/// synced, never restored to another device). Separate from `Keychain` (the identity seed), which is unchanged.
 /// Writes update in place or add; there is no delete-then-add window.
 /// Nonisolated: the project defaults to MainActor, and custody runs off-main.
-nonisolated enum F1Custody {
+nonisolated struct DebugCustody: Sendable {
+    static let f1 = DebugCustody(seedAccount: "f1DeviceSeed", secretsAccount: "f1PrekeySecrets")
+    static let f7 = DebugCustody(seedAccount: "f7DeviceSeed", secretsAccount: "f7PrekeySecrets")
+
     /// The same value as `Keychain.service` (rule 4), repeated here because
     /// `Keychain` is main-actor isolated under the project default.
     static let service = "social.localfirst.shell.frontier"
-    static let seedAccount = "f1DeviceSeed"
-    static let secretsAccount = "f1PrekeySecrets"
+    let seedAccount: String
+    let secretsAccount: String
 
-    private static func base(_ account: String) -> [String: Any] {
+    private func base(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: Self.service,
             kSecAttrAccount as String: account,
         ]
     }
 
     /// Returns true only once the Keychain call has stored the value.
-    private static func put(_ data: Data, _ account: String) -> Bool {
+    private func put(_ data: Data, _ account: String) -> Bool {
         let q = base(account)
         let attrs: [String: Any] = [
             kSecValueData as String: data,
@@ -196,7 +198,7 @@ nonisolated enum F1Custody {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
-    private static func read(_ account: String) -> Data? {
+    private func read(_ account: String) -> Data? {
         var q = base(account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -206,18 +208,18 @@ nonisolated enum F1Custody {
     }
 
     /// The seed is set by setup only; the secrets after every change.
-    static func save(seed: Data?, secrets: Data) -> Bool {
+    func save(seed: Data?, secrets: Data) -> Bool {
         if let seed, !put(seed, seedAccount) { return false }
         return put(secrets, secretsAccount)
     }
 
-    static func seed() -> Data? { read(seedAccount) }
-    static func secrets() -> Data? { read(secretsAccount) }
+    func seed() -> Data? { read(seedAccount) }
+    func secrets() -> Data? { read(secretsAccount) }
 
     /// What protects the items, read back from the stored secrets item. The
     /// Keychain encrypts items under keys the Secure Enclave guards; the
     /// Secure Enclave itself holds no AES key here.
-    static func protection() -> String {
+    func protection() -> String {
         var q = base(secretsAccount)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne

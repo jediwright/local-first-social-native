@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
                 reloadIdentityIfCustodied(c)
                 // Frontier F-1 step 7: restore the stored F-1 document (debug builds; no-op in release).
                 F1Debug.onLaunch(this@MainActivity, c)
+                // Frontier F-7: reload the synced test thread (debug builds; no-op in release).
+                F7Debug.onLaunch(this@MainActivity, c)
             } catch (e: CoreException) {
                 // A-O22 check: typed catch; subclass on demand
                 // (CoreException.Storage / .Network / .Automerge / .NoSuchHandle).
@@ -230,6 +232,8 @@ class MainActivity : ComponentActivity() {
                     onForgetDeviceSeed = { forgetDeviceSeed() },
                     // Frontier F-1 step 7 (debug source set; empty in release)
                     f1Section = { F1Debug.Section(this@MainActivity) { core } },
+                    // Frontier F-7 (debug source set; empty in release)
+                    f7Section = { F7Debug.Section(this@MainActivity) { core } },
                 )
             }
         }
@@ -584,6 +588,8 @@ fun Shell(
     onForgetDeviceSeed: () -> Unit,
     // Frontier F-1 step 7
     f1Section: @Composable () -> Unit = {},
+    // Frontier F-7
+    f7Section: @Composable () -> Unit = {},
 ) {
     var text by remember(initial) { mutableStateOf(initial) }
     var status by remember(initialStatus) { mutableStateOf(initialStatus) }
@@ -592,6 +598,7 @@ fun Shell(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        f7Section()
         Text("lfs_shell — Phase 0 B8/B4/B12", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
             value = text,

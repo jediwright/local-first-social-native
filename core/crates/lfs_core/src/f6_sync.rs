@@ -12,10 +12,12 @@
 //! change into an encrypted commit and back is this file's job
 //! (`push`, `pull`).
 //!
-//! In memory only: nothing Keyhive or Subduction holds here is stored. The
-//! Automerge document goes through `Core` and is saved as it always was.
+//! Nothing here touches the store. From F-7, `events` and `commits` hand out
+//! what a device must keep and `restore` takes it back; `f7_device` stores it.
 //! Not part of the shell API.
 
+use crate::f1_device::not_own_key_op;
+use crate::hive::Events;
 use crate::{groups, CoreError};
 use async_lock::Mutex;
 use future_form::Sendable;
@@ -55,7 +57,9 @@ use subduction_core::subduction::error::{IoError, ListenError};
 use subduction_core::subduction::Subduction;
 use subduction_core::timeout::call::CallTimeout;
 use subduction_core::transport::message::MessageTransport;
+use subduction_crypto::signed::Signed;
 use subduction_crypto::signer::memory::MemorySigner;
+use subduction_crypto::verified_meta::VerifiedMeta;
 use subduction_keyhive::change_id::ChangeId;
 use subduction_keyhive::handler::{HandlerProtocol, KeyhiveHandler};
 use subduction_keyhive::policy::SubductionKeyhive;
@@ -83,6 +87,8 @@ type Protocol = HandlerProtocol<SendableRuntimeKeyhive, MemoryKeyhiveStorage, Co
 type Keys = KeyhiveHandler<Sendable, SendableRuntimeKeyhive, MemoryKeyhiveStorage, Conn, RefreshOnIngest>;
 type Node = Subduction<'static, Sendable, Effects, Conn, Both, CountLeadingZeroBytes>;
 type Sealed = EncryptedContent<Vec<u8>, ChangeId>;
+/// The document it belongs to, its signed bytes, its ciphertext.
+pub(crate) type SavedCommit = (DocumentId, Vec<u8>, Vec<u8>);
 
 const CALL: CallTimeout = CallTimeout::TimeoutMillis(3_000);
 
@@ -124,7 +130,23 @@ pub(crate) struct SyncNode {
 
 impl SyncNode {
     pub(crate) async fn new(seed: &[u8; 32]) -> Result<Self, CoreError> {
+        Self::restore(seed, None, vec![], vec![]).await.map(|(node, _)| node)
+    }
+
+    /// Rebuild from what `secrets`, `events` and `commits` gave out earlier.
+    /// The secrets go in before the events that need them (F-1). Also returns
+    /// how many events could not be applied.
+    pub(crate) async fn restore(
+        seed: &[u8; 32],
+        secrets: Option<&[u8]>,
+        events: Events,
+        commits: Vec<SavedCommit>,
+    ) -> Result<(Self, usize), CoreError> {
         let (hive, peer, card) = init_sendable_keyhive(groups::signer_from_seed(seed)?).await.map_err(fr)?;
+        if let Some(secrets) = secrets {
+            hive.import_prekey_secrets(secrets).await.map_err(fr)?;
+        }
+        let pending = hive.ingest_unsorted_static_events(events).await.len();
         let protocol: Arc<Protocol> = Arc::new(HandlerProtocol::new(
             Arc::new(Mutex::new(hive.clone())),
             MemoryKeyhiveStorage::new(),
@@ -132,6 +154,12 @@ impl SyncNode {
             card.to_bytes(),
         ));
         let storage = MemoryStorage::new();
+        for (id, signed, blob) in commits {
+            let signed = Signed::<LooseCommit>::try_decode(&signed).map_err(fr)?;
+            // Checked again, not trusted: a row could have been altered.
+            let commit = VerifiedMeta::new(signed.try_verify().map_err(fr)?, Blob::new(blob)).map_err(fr)?;
+            Storage::<Sendable>::save_loose_commit(&storage, tree(id), commit).await.map_err(fr)?;
+        }
         let signer = MemorySigner::from_bytes(seed);
         let (node, listener, manager, keys) = SubductionBuilder::new()
             .signer(signer.clone())
@@ -144,7 +172,28 @@ impl SyncNode {
             });
         tokio::spawn(listener);
         tokio::spawn(manager);
-        Ok(Self { hive, node, keys, storage, signer })
+        Ok((Self { hive, node, keys, storage, signer }, pending))
+    }
+
+    /// Keyhive's public events, less this device's own prekeys: a hive makes
+    /// new ones when it is built, and the old ones' secrets are imported.
+    pub(crate) async fn events(&self) -> Result<Events, CoreError> {
+        let all = self.hive.static_events_for_agent(self.hive.id()).await.map_err(fr)?;
+        let own = self.id();
+        let mut kept: Events = all.into_values().filter(|e| not_own_key_op(e, &own)).collect();
+        kept.sort_by_key(|e| e.encode().into_bytes());
+        Ok(kept)
+    }
+
+    /// Every commit held for `doc`, ciphertext included.
+    pub(crate) async fn commits(&self, doc: DocumentId) -> Result<Vec<SavedCommit>, CoreError> {
+        let held = Storage::<Sendable>::load_loose_commits(&self.storage, tree(doc)).await.map_err(fr)?;
+        Ok(held.iter().map(|c| (doc, c.signed().as_bytes().to_vec(), c.blob().as_slice().to_vec())).collect())
+    }
+
+    /// The device's secret keys. Never for the store.
+    pub(crate) async fn secrets(&self) -> Vec<u8> {
+        self.hive.export_prekey_secrets().await.to_vec()
     }
 
     pub(crate) fn id(&self) -> Identifier {
@@ -232,7 +281,10 @@ impl SyncNode {
     ///
     /// Subduction accepts a commit from anyone who may relay the document and
     /// leaves it to the reader to judge the author, so that check is here.
-    /// `check_author: false` exists to show what happens without it.
+    /// `check_author: false` exists to show what happens without it. A change
+    /// `am` already holds was judged when it arrived, so it isn't judged again
+    /// by who may write today; it is still opened, because Keyhive writes only
+    /// after changes it has opened, and that memory ends with the process.
     pub(crate) async fn pull(
         &self,
         doc: DocumentId,
@@ -245,6 +297,7 @@ impl SyncNode {
             let head = ChangeId::new(item.payload().head());
             let author = Identifier::from_bytes(item.issuer().to_bytes()).map_err(fr)?;
             let may_write = !check_author
+                || am.get_change_by_hash(&automerge::ChangeHash(*head.commit_id().as_bytes())).is_some()
                 || self.hive.access_for_doc(author, doc).await.map_err(fr)?.is_some_and(|p| p >= Power::Edit);
             let content = match Sealed::decode(item.blob().as_slice()) {
                 Ok(c) if may_write && c.content_ref == head => c,

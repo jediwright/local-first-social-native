@@ -24,7 +24,7 @@ use crate::ceremony::{decode, decode_events, reload_with, run, IDENTITY_KEYOPS_R
 use crate::f1_device::{F1RestoreMode, ROW_CONTENT, ROW_DOC, ROW_KEYOPS};
 use crate::groups::{GROUP_KEYOPS_ROW_SUFFIX, GROUP_ROW_PREFIX};
 use crate::policy::GrantLevel;
-use crate::storage::{DocStore, SqliteStore};
+use crate::storage::{DocStore, SqliteStore, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2};
 use crate::{Core, IdentityConfig, RootingLevel};
 use crate::hive::{self, encode_events, rng};
 use keyhive_crypto::signer::memory::MemorySigner;
@@ -109,11 +109,7 @@ fn dg_snapshot(path: &Path, m: &Material) -> Vec<String> {
     std::fs::copy(path, &copy).unwrap();
     let core = Core::new(copy.to_string_lossy().to_string()).unwrap();
     core.reload_identity(m.0.clone()).expect("group rows reload");
-    let mut v: Vec<String> = core
-        .group_members(DG_GROUP.into())
-        .iter()
-        .map(|x| format!("group {} {:?}{}", &x.fingerprint[..16], x.level, if x.is_device { " (device)" } else { "" }))
-        .collect();
+    let mut v = group_lines(&core);
     let r = core.f1_restore(m.1.clone(), Some(m.2.clone()), F1RestoreMode::ImportFirst).expect("document rows restore");
     v.push(format!("doc pending {} {:?}", r.pending.len(), r.pending));
     v.push(format!("doc cgka ops {:?}", r.cgka_ops));
@@ -121,6 +117,29 @@ fn dg_snapshot(path: &Path, m: &Material) -> Vec<String> {
         v.push(format!("doc read {}: {}", rd.label, if rd.ok { "OK" } else { "FAILED" }));
     }
     v
+}
+
+/// The group's members and levels, for a file whose document can't be read.
+fn read_group_only(d: &Path, path: &Path) {
+    let m: Material = bincode::deserialize(&std::fs::read(d.join(DG_MATERIAL)).unwrap()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join(DG_FILE);
+    std::fs::copy(path, &copy).unwrap();
+    let core = Core::new(copy.to_string_lossy().to_string()).unwrap();
+    assert!(core.f1_restore(m.1, Some(m.2), F1RestoreMode::ImportFirst).is_err(), "refused");
+    core.reload_identity(m.0).expect("group rows reload");
+    let expected = std::fs::read_to_string(d.join(DG_EXPECTED)).unwrap();
+    let expected: Vec<&str> = expected.lines().filter(|l| l.starts_with("group ")).collect();
+    let got = group_lines(&core);
+    println!("F-7 xv read: {got:?}");
+    assert_eq!(got, expected, "group members and levels match what was written");
+}
+
+fn group_lines(core: &Core) -> Vec<String> {
+    core.group_members(DG_GROUP.into())
+        .iter()
+        .map(|x| format!("group {} {:?}{}", &x.fingerprint[..16], x.level, if x.is_device { " (device)" } else { "" }))
+        .collect()
 }
 
 fn write_doc_group(d: &Path) {
@@ -169,7 +188,13 @@ fn read_doc_group(d: &Path) {
         let b = row(ROW_KEYOPS);
         let ev = decode_events(&b).expect("member key-event row decodes");
         assert_eq!(encode_events(&ev), b, "member key-event row re-encodes byte for byte");
-        let b = row(ROW_CONTENT);
+        let (tag, b) = s.read_tagged(ROW_CONTENT).unwrap().expect("content row");
+        if tag != FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2 {
+            // F-7: a `.v1` ciphertext can't be read; the tag refuses it.
+            println!("F-7 xv read: {ROW_CONTENT} is {tag}, refused; the other four rows re-encode byte for byte");
+            drop(s);
+            return read_group_only(d, &path);
+        }
         let (doc, st) = crate::f1_device::decode_stored(&b).expect("encrypted-content row decodes");
         assert_eq!(crate::f1_device::encode_stored(doc, &st).unwrap(), b, "encrypted-content row re-encodes byte for byte");
         println!("F-3 xv read: five rows decode and re-encode byte for byte");

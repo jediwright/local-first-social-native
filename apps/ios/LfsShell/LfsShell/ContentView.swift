@@ -95,6 +95,8 @@ final class Shell: ObservableObject, @unchecked Sendable {
                     self.reloadIdentityIfCustodied()
                     // Frontier F-1 step 7: restore the F-1 document, secrets first (no-op in Release).
                     F1Debug.shared.onLaunch(core)
+                    // Frontier F-7: reload the synced test thread (no-op in Release).
+                    F7Debug.shared.onLaunch(core)
                 }
             } catch let e as CoreError {
                 // A-O22 check: typed catch compiles and binds — one class per error.
@@ -500,6 +502,9 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Frontier F-7 (Debug only; EmptyView in Release)
+                F7Section(core: { shell.core })
+
                 Text("lfs shell (Phase 0)").font(.headline)
                 TextField("text", text: $shell.text)
                     .textFieldStyle(.roundedBorder)

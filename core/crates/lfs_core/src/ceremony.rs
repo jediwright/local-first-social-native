@@ -310,7 +310,7 @@ async fn generate_identity_doc(
     keyops.push(keyop_event(&device_card));
 
     let doc_id = admin_hive
-        .generate_doc(coparents, nonempty![INITIAL_CONTENT_HEAD])
+        .generate_doc(coparents, nonempty![hive::content_ref(INITIAL_CONTENT_HEAD)])
         .await
         .map_err(|e| cer(&e))?;
     // Run 38 (D-38-3 / OR-1): third delegation — device at `Edit`, issued by
@@ -815,8 +815,8 @@ mod tests {
         let device_seed = device.0.to_bytes();
         let (events_bytes, secrets) = crate::runtime::rt().block_on(async {
             let hive: Hive = new_hive(device).await.unwrap();
-            let doc = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await.unwrap();
-            hive.try_encrypt_content(doc, &[2u8; 32], &[], b"F-1 step 6").await.unwrap();
+            let doc = hive.generate_doc(vec![], nonempty![hive::content_ref([1u8; 32])]).await.unwrap();
+            hive.try_encrypt_content(doc, &hive::content_ref([2u8; 32]), &[], b"F-1 step 6").await.unwrap();
             let events: Vec<Event> = hive.static_events_for_agent(hive.id()).await.unwrap().into_values().collect();
             assert!(
                 events.iter().any(|e| matches!(e, StaticEvent::CgkaOperation(_))),
@@ -876,10 +876,17 @@ mod tests {
         for (row, tag) in [
             (crate::f1_device::ROW_DOC, storage::FORMAT_KEYHIVE_DOC_EVENTS_V1),
             (crate::f1_device::ROW_KEYOPS, storage::FORMAT_KEYHIVE_STATIC_EVENTS_V1),
-            (crate::f1_device::ROW_CONTENT, storage::FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1),
+            (crate::f1_device::ROW_CONTENT, storage::FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2),
         ] {
             assert_eq!(s.read_tagged(row).unwrap().map(|(t, _)| t).as_deref(), Some(tag), "{row} is stored under {tag}");
         }
+        drop(s);
+
+        // Frontier F-7 — the synced thread's four `f7:` rows, after setup,
+        // showing a code (which makes new keys), starting, adding a member,
+        // two messages and a relaunch in between.
+        #[cfg(feature = "subduction")]
+        crate::f7_tests::no_secret_reaches_the_store(&path);
     }
 
     /// H2 — first caller of the floor: with one admin delegation the policy

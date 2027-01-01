@@ -44,7 +44,7 @@ async fn sync_into(from: &Hive, to: &Hive, to_signer: &MemorySigner) -> usize {
     to.ingest_unsorted_static_events(evs).await.len()
 }
 
-fn report(what: &str, r: Result<Envelope<[u8; 32], Vec<u8>>, impl std::fmt::Debug>) {
+fn report(what: &str, r: Result<Envelope<hive::ContentRef, Vec<u8>>, impl std::fmt::Debug>) {
     match r {
         Ok(p) => println!("F-1: {what}: OK ({:?})", String::from_utf8_lossy(&p.plaintext)),
         Err(e) => println!("F-1: {what}: FAILED: {e:?}"),
@@ -56,7 +56,7 @@ struct Setup {
     peer: MemorySigner,
     peer_hive: Hive,
     doc: DocumentId,
-    old: EncryptedContentWithUpdate<[u8; 32]>,
+    old: EncryptedContentWithUpdate<hive::ContentRef>,
     secrets: Vec<u8>,
 }
 
@@ -79,9 +79,9 @@ fn setup(s: &SqliteStore, store_peer_key_op: bool) -> Setup {
     let (doc, old, secrets) = rt(async {
         let card = peer_hive.generate_contact_card().await.expect("peer contact card");
         let peer_id = h1.receive_contact_card(&card).await.expect("receive peer card");
-        let doc = h1.generate_doc(vec![], nonempty![[1u8; 32]]).await.expect("generate doc");
+        let doc = h1.generate_doc(vec![], nonempty![hive::content_ref([1u8; 32])]).await.expect("generate doc");
         h1.add_member(peer_id, doc, Access::Read).await.expect("add peer at Read");
-        let old = h1.try_encrypt_content(doc, &[2u8; 32], &[], OLD_TEXT).await.expect("encrypt");
+        let old = h1.try_encrypt_content(doc, &hive::content_ref([2u8; 32]), &[], OLD_TEXT).await.expect("encrypt");
         assert_eq!(h1.try_decrypt_content(doc, old.encrypted_content()).await.expect("decrypt before restart").plaintext, OLD_TEXT);
         println!("F-1 step 2: encrypt produced a key update: {}", old.update_op().is_some());
         let mut events = events_for(&h1, id_of(&device)).await;
@@ -185,7 +185,7 @@ fn f1_step4_key_update_after_reload() {
                 return;
             }
         }
-        let new = match h2.try_encrypt_content(x.doc, &[3u8; 32], &[[2u8; 32]], NEW_TEXT).await {
+        let new = match h2.try_encrypt_content(x.doc, &hive::content_ref([3u8; 32]), &[hive::content_ref([2u8; 32])], NEW_TEXT).await {
             Ok(n) => n,
             Err(e) => {
                 println!("F-1 step 4: encrypt after restart FAILED: {e:?}");
@@ -323,7 +323,7 @@ fn f1_step3d_store_peer_key_op_and_import_first() {
                 return;
             }
         }
-        let new = match h.try_encrypt_content(x.doc, &[3u8; 32], &[[2u8; 32]], NEW_TEXT).await {
+        let new = match h.try_encrypt_content(x.doc, &hive::content_ref([3u8; 32]), &[hive::content_ref([2u8; 32])], NEW_TEXT).await {
             Ok(n) => n,
             Err(e) => {
                 println!("F-1 step 3d: encrypt after restart FAILED: {e:?}");
@@ -378,7 +378,7 @@ fn f1_step3e_second_restart() {
         h1.try_decrypt_content(x.doc, x.old.encrypted_content()).await.expect("read before writing");
         h1.force_pcs_update(x.doc).await.expect("key update after first restart");
         println!("F-1 step 3e: key update after first restart; new leaf secret returned");
-        let new = h1.try_encrypt_content(x.doc, &[3u8; 32], &[[2u8; 32]], NEW_TEXT).await.expect("encrypt");
+        let new = h1.try_encrypt_content(x.doc, &hive::content_ref([3u8; 32]), &[hive::content_ref([2u8; 32])], NEW_TEXT).await.expect("encrypt");
         let (_, old_bytes) = s.read_tagged(ROW).unwrap().expect("doc events row");
         let mut events: Events = hive::decode_events(&old_bytes).expect("decode doc events");
         events.extend(events_for(&h1, own).await);

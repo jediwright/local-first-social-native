@@ -47,8 +47,37 @@ pub const FORMAT_KEYHIVE_DOC_EVENTS_V1: &str = "keyhive.doc-events.kh.v1";
 /// Frontier (F-1, step 7): `bincode` over `(DocumentId, Vec<(String, [u8; 32],
 /// Vec<u8>)>)`: a document's id and its stored ciphertexts (each Keyhive's
 /// own canonical bytes), with a label and content ref. Ciphertext and public
-/// ids only; no plaintext, seed or secret is ever written here.
-pub const FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1: &str = "keyhive.encrypted-content.kh.v1";
+/// ids only; no plaintext, seed or secret is ever written here. `.v2` from
+/// F-7: a ciphertext names its content by `hive::ContentRef`, not by 32 bare
+/// bytes, so a `.v1` row can't be read and is refused by its tag.
+pub const FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2: &str = "keyhive.encrypted-content.kh.v2";
+
+/// Frontier (F-7): `bincode` over `Vec<(Vec<u8>, Vec<u8>)>`: Subduction
+/// commits as received or made, each its signed bytes and its ciphertext.
+pub const FORMAT_SUBDUCTION_COMMITS_V1: &str = "subduction.loose-commits.v1";
+
+/// Frontier (F-7): `bincode` over `Option<([u8; 32], bool)>`: the shared
+/// thread's document id, and whether this device started it.
+pub const FORMAT_SYNC_THREAD_V1: &str = "lfs.sync-thread.v1";
+
+/// Frontier (F-7): what one device stores of a synced thread. Public or
+/// encrypted material, plus the thread itself as the app stores any document.
+/// No seed or secret belongs in here.
+pub struct SyncRows {
+    /// Keyhive's public events, tag `FORMAT_KEYHIVE_DOC_EVENTS_V1`.
+    pub keys: Vec<u8>,
+    /// Tag `FORMAT_SUBDUCTION_COMMITS_V1`.
+    pub commits: Vec<u8>,
+    /// Automerge `save()` bytes.
+    pub messages: Vec<u8>,
+    /// Tag `FORMAT_SYNC_THREAD_V1`.
+    pub thread: Vec<u8>,
+}
+
+pub const ROW_SYNC_KEYS: &str = "f7:keys";
+pub const ROW_SYNC_COMMITS: &str = "f7:commits";
+pub const ROW_SYNC_MESSAGES: &str = "f7:messages";
+pub const ROW_SYNC_THREAD: &str = "f7:thread";
 
 /// Run 36 H1 housekeeping (flagged at Run 30): the Keyhive pin label shown in
 /// `Core::pins()` lives with the adapter that owns the Keyhive bytes.
@@ -84,6 +113,10 @@ pub trait DocStore: Send + Sync {
     fn write_keyhive_doc_events(&self, id: &str, bytes: &[u8]) -> rusqlite::Result<()>;
     /// Frontier (F-1, step 7) — write stored ciphertexts. Tag stamped here.
     fn write_keyhive_encrypted_content(&self, id: &str, bytes: &[u8]) -> rusqlite::Result<()>;
+    /// Frontier (F-7) — write a synced thread's four rows, all or none: a
+    /// crash must not leave commits without the keys to open them. Tags
+    /// stamped here.
+    fn write_sync_rows(&self, rows: &SyncRows) -> rusqlite::Result<()>;
     /// Run 39 — the row ids under `prefix`, sorted. The group reload path
     /// enumerates its app-owned rows (`group:<app id>` / `group:<app id>.keyops`)
     /// with it; no format is assumed here — each row's tag is checked by the
@@ -150,7 +183,20 @@ impl DocStore for SqliteStore {
         self.upsert(id, FORMAT_KEYHIVE_DOC_EVENTS_V1, bytes)
     }
     fn write_keyhive_encrypted_content(&self, id: &str, bytes: &[u8]) -> rusqlite::Result<()> {
-        self.upsert(id, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1, bytes)
+        self.upsert(id, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2, bytes)
+    }
+    fn write_sync_rows(&self, rows: &SyncRows) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        for (id, format, bytes) in [
+            (ROW_SYNC_KEYS, FORMAT_KEYHIVE_DOC_EVENTS_V1, &rows.keys),
+            (ROW_SYNC_COMMITS, FORMAT_SUBDUCTION_COMMITS_V1, &rows.commits),
+            (ROW_SYNC_MESSAGES, FORMAT_AUTOMERGE_SAVE_V1, &rows.messages),
+            (ROW_SYNC_THREAD, FORMAT_SYNC_THREAD_V1, &rows.thread),
+        ] {
+            put(&tx, id, format, bytes)?;
+        }
+        tx.commit()
     }
     fn ids_with_prefix(&self, prefix: &str) -> rusqlite::Result<Vec<String>> {
         let conn = self.conn.lock().unwrap();
@@ -164,13 +210,17 @@ impl SqliteStore {
     /// The one write path (Run 37: `write` and the Keyhive write share it; the
     /// format is a parameter here and a constant at each trait method).
     fn upsert(&self, id: &str, format: &str, bytes: &[u8]) -> rusqlite::Result<()> {
-        self.conn.lock().unwrap().execute(
-            "INSERT INTO docs (id, format, bytes) VALUES (?1, ?2, ?3)
-             ON CONFLICT(id) DO UPDATE SET format = excluded.format, bytes = excluded.bytes",
-            params![id, format, bytes],
-        )?;
-        Ok(())
+        put(&self.conn.lock().unwrap(), id, format, bytes)
     }
+}
+
+fn put(conn: &Connection, id: &str, format: &str, bytes: &[u8]) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO docs (id, format, bytes) VALUES (?1, ?2, ?3)
+         ON CONFLICT(id) DO UPDATE SET format = excluded.format, bytes = excluded.bytes",
+        params![id, format, bytes],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

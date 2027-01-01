@@ -1,0 +1,4 @@
+Built with LFS_FEATURES=subduction on macOS
+Android, social.localfirst.shell.frontier: debug and release build; the sync test screen is in debug only
+iPhone, com.uxminds.lfs.LfsShell.frontier: Debug and Release build for iOS; the sync test screen and the local network text are in Debug only
+Neither app was installed or run

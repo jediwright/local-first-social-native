@@ -12,7 +12,7 @@
 //! - `f1:doc.keyops`, tag `keyhive.static-events.kh.v1`: the key event of
 //!   each member the device added, from their contact card (the G-5
 //!   workaround, the same shape as a group's `.keyops` row);
-//! - `f1:doc.content`, tag `keyhive.encrypted-content.kh.v1`: the
+//! - `f1:doc.content`, tag `keyhive.encrypted-content.kh.v2`: the
 //!   document id and the stored ciphertexts, each with a label.
 //!
 //! Secrets never reach the store. After every change that may rotate a key
@@ -23,7 +23,7 @@
 //! before replaying the rows.
 
 use crate::storage::{
-    DocStore, FORMAT_KEYHIVE_DOC_EVENTS_V1, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1, FORMAT_KEYHIVE_STATIC_EVENTS_V1,
+    DocStore, FORMAT_KEYHIVE_DOC_EVENTS_V1, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2, FORMAT_KEYHIVE_STATIC_EVENTS_V1,
 };
 use crate::{ceremony, groups, CoreError};
 use keyhive_content::encrypted::EncryptedContent;
@@ -42,7 +42,7 @@ pub(crate) const ROW_DOC: &str = "f1:doc";
 pub(crate) const ROW_KEYOPS: &str = "f1:doc.keyops";
 pub(crate) const ROW_CONTENT: &str = "f1:doc.content";
 
-type Content = EncryptedContent<Vec<u8>, [u8; 32]>;
+type Content = EncryptedContent<Vec<u8>, hive::ContentRef>;
 type Stored = (DocumentId, Vec<(String, [u8; 32], Content)>);
 
 /// The content row: the document id, then each label, content ref and
@@ -202,7 +202,7 @@ fn merge(into: &mut Events, more: Events) {
     }
 }
 
-fn read_row(store: &dyn DocStore, id: &str, tag: &str) -> Result<Vec<u8>, CoreError> {
+pub(crate) fn read_row(store: &dyn DocStore, id: &str, tag: &str) -> Result<Vec<u8>, CoreError> {
     let (got, bytes) = store
         .read_tagged(id)
         .map_err(|e| CoreError::Storage(e.to_string()))?
@@ -230,7 +230,7 @@ impl F1Hive {
             let peer_hive = new_hive(peer).await?;
             let card = peer_hive.generate_contact_card().await.map_err(fr)?;
             let peer_id = hive.receive_contact_card(&card).await.map_err(fr)?;
-            let doc = hive.generate_doc(vec![], nonempty![[1u8; 32]]).await.map_err(fr)?;
+            let doc = hive.generate_doc(vec![], nonempty![hive::content_ref([1u8; 32])]).await.map_err(fr)?;
             hive.add_member(peer_id, doc, Access::Read).await.map_err(fr)?;
             Ok::<_, CoreError>((hive, doc, vec![ceremony::keyop_event(&card)]))
         })?;
@@ -274,7 +274,7 @@ impl F1Hive {
         let doc_events: Events = hive::decode_events(&read_row(store, ROW_DOC, FORMAT_KEYHIVE_DOC_EVENTS_V1)?)?;
         let keyops: Events = hive::decode_events(&read_row(store, ROW_KEYOPS, FORMAT_KEYHIVE_STATIC_EVENTS_V1)?)?;
         let (doc, contents): Stored =
-            decode_stored(&read_row(store, ROW_CONTENT, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V1)?)?;
+            decode_stored(&read_row(store, ROW_CONTENT, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2)?)?;
         let signer = groups::signer_from_seed(seed)?;
         let device = id_of(&signer);
         let needs = matches!(mode, F1RestoreMode::ImportFirst | F1RestoreMode::ImportAfter | F1RestoreMode::SkipMemberKeyOps);
@@ -328,8 +328,8 @@ impl F1Hive {
         let n = self.contents.len() + 1;
         let label = if n == 1 { "content 1 (setup)".to_string() } else { format!("content {n}") };
         let r = [(n as u8).wrapping_add(1); 32];
-        let pred: Vec<[u8; 32]> = self.contents.last().map(|c| vec![c.1]).unwrap_or_default();
-        let out = rt(self.hive.try_encrypt_content(self.doc, &r, &pred, format!("F-1 {label}").as_bytes())).map_err(fr)?;
+        let pred: Vec<hive::ContentRef> = self.contents.last().map(|c| vec![hive::content_ref(c.1)]).unwrap_or_default();
+        let out = rt(self.hive.try_encrypt_content(self.doc, &hive::content_ref(r), &pred, format!("F-1 {label}").as_bytes())).map_err(fr)?;
         self.contents.push((label, r, out.encrypted_content().clone()));
         Ok(out.update_op().is_some())
     }

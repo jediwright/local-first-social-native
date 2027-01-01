@@ -50,20 +50,29 @@ const FIRST: &str = "first message, written before anyone else was added";
 const SECOND: &str = "second message, written after";
 const REPLY: &str = "reply from the other instance";
 
-struct Relay {
+pub(crate) struct Relay {
     child: Child,
     data: PathBuf,
-    url: String,
-    peer: PeerId,
+    pub url: String,
+    pub peer: PeerId,
 }
 
 impl Relay {
-    fn start(dir: &Path) -> Self {
+    pub(crate) fn start(dir: &Path) -> Self {
+        Self::start_on(dir, 0)
+    }
+
+    /// Port 0 picks a free one. Started again on the same folder, the relay
+    /// keeps its key and its data.
+    pub(crate) fn start_on(dir: &Path, port: u16) -> Self {
         let bin = std::env::var("F6_RELAY").expect("set F6_RELAY to a subduction_cli binary");
         let (data, ready) = (dir.join("relay"), dir.join("ready"));
+        let _ = std::fs::remove_file(&ready);
         let child = Command::new(bin)
-            .args(["server", "--socket", "127.0.0.1:0", "--ephemeral-key", "--data-dir"])
+            .args(["server", "--create-key-file", "--socket", &format!("127.0.0.1:{port}"), "--data-dir"])
             .arg(&data)
+            .arg("--key-file")
+            .arg(dir.join("relay.key"))
             .arg("--ready-file")
             .arg(&ready)
             .env("RUST_LOG", "warn")
@@ -74,6 +83,10 @@ impl Relay {
         let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).expect(k).to_string();
         let url = format!("ws://127.0.0.1:{}", get("port"));
         Self { child, data, url, peer: PeerId::new(unhex(&get("peer_id"))) }
+    }
+
+    pub(crate) fn port(&self) -> u16 {
+        self.url.rsplit(':').next().unwrap().parse().unwrap()
     }
 
     fn id(&self) -> Identifier {
@@ -207,7 +220,7 @@ fn put_file(path: &Path, text: &str) {
     std::fs::rename(&partial, path).unwrap();
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -220,7 +233,7 @@ fn unhex(s: &str) -> [u8; 32] {
 }
 
 /// Every file under `dir`, with its bytes.
-fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(crate) fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = vec![];
     for e in std::fs::read_dir(dir).unwrap().flatten() {
         let p = e.path();
@@ -233,7 +246,7 @@ fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-fn contains(hay: &[u8], needle: &[u8]) -> bool {
+pub(crate) fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
@@ -544,15 +557,17 @@ fn f6_child() {
     });
 }
 
-/// Two things in the app today that sync would trip over. No relay needed.
+/// Two things sync would trip over: the first is fixed from F-7 on, the
+/// second is why only one device starts a thread. No relay needed.
 #[test]
 fn f6_what_the_app_must_change() {
-    // 1. The app's Keyhive names a change by 32 bare bytes; Subduction's
-    //    `ChangeId` puts a length in front. A revocation carries change ids.
+    // 1. Until F-7 the app's Keyhive named a change by 32 bare bytes;
+    //    Subduction's `ChangeId` puts a length in front. A revocation carries
+    //    change ids. The bare ones stay here as the control.
     //    `keeps` is whether a removed member still has access in a Keyhive
     //    built the relay's way, given the app's own events.
     use keyhive_codec::traits::Encode as _;
-    use subduction_keyhive::{change_id::ChangeId, runtime::init_sendable_keyhive, KeyhiveAccess};
+    use subduction_keyhive::{runtime::init_sendable_keyhive, KeyhiveAccess};
     use keyhive_core::content::heads::ContentHeads;
     use keyhive_core::keyhive::Keyhive;
     use keyhive_crypto::signer::memory::MemorySigner as KeySigner;
@@ -587,16 +602,24 @@ fn f6_what_the_app_must_change() {
         relay.ingest_events(events().await).await.unwrap();
         relay.access_for_doc(who, doc).await.unwrap().is_some()
     }
-    let change = |n| ChangeId::new(CommitId::new([n; 32]));
-    let (bare, bare_heads, same_heads) = rt().block_on(async {
+    let change = |n| crate::hive::content_ref([n; 32]);
+    let (app, bare) = rt().block_on(async {
+        let bare: Keyhive<Sendable, _, [u8; 32], Vec<u8>, _, _, _, _> = Keyhive::generate(
+            gen(),
+            keyhive_content::store::memory::MemoryCiphertextStore::new(),
+            keyhive_core::listener::no_listener::NoListener,
+            keyline_memory::MemoryKeyline::new(),
+            rng(),
+        )
+        .await
+        .unwrap();
         (
-            keeps(crate::hive::new_hive(gen()).await.unwrap(), [1; 32], vec![]).await,
-            keeps(crate::hive::new_hive(gen()).await.unwrap(), [1; 32], vec![[2; 32]]).await,
-            keeps(init_sendable_keyhive(gen()).await.unwrap().0, change(1), vec![change(2)]).await,
+            keeps(crate::hive::new_hive(gen()).await.unwrap(), change(1), vec![change(2)]).await,
+            keeps(bare, [1; 32], vec![[2; 32]]).await,
         )
     });
-    println!("F-6: removed, but still in at a relay: app's ids, no heads {bare}; app's ids, heads {bare_heads}; Subduction's ids, heads {same_heads}");
-    assert_eq!((bare, bare_heads, same_heads), (false, true, false));
+    println!("F-7: removed, but still in at a relay: the app's labels {app}; 32 bare bytes, as before {bare}");
+    assert_eq!((app, bare), (false, true));
 
     // 2. Each instance that opens a new threads document makes its own empty
     //    one. Joined later, one side's messages drop out of view.
