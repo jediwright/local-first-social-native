@@ -109,13 +109,13 @@ Each gap records:
 - **Not carried over:** permission history, and content the device can't open. Recovery from a lost device is separate.
 - **Revisit if** the new keys slip well past early 2027 or their design changes, Keyhive adds support for reading older formats, or `main` needs a security fix that only a newer Keyhive has.
 
-**Where it stands (2027-01-01):** The mover is built, and its code is still local. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, and this branch's own recovery code opened the result. That copy held no documents, so moving documents has only been tested on made-up data.
+**Where it stands (2027-01-01):** The mover is built, and its code is still local. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, then a copy of the iPhone's, and this branch's own recovery code opened both results. Neither copy held documents, so moving documents has only been tested on made-up data.
 
-**The second test app (F-12):** It is built and installed on the emulator beside the original app and this branch's app, and neither of those changed. It opened the moved copy, recovered the identity and its group with a backup key, and still had both after two restarts.
+**The second test app (F-12, F-13):** It is installed on the emulator and on the iPhone, beside the original app and this branch's app, and neither of those changed on either device. On each it opened that device's moved copy, recovered the identity and its group with a backup key, and still had both after two restarts.
 
-**Next step:** The same on the iPhone, with a copy of its own data. After that, connect encrypted sync and device removal to the moved identity. Neither has been started. The evidence notes on stored data are already public.
+**Next step:** Connect encrypted sync and device removal to the moved identity. The evidence notes on stored data are already public.
 
-**Experiments:** F-1, F-4, F-12.
+**Experiments:** F-1, F-4, F-12, F-13.
 
 ---
 

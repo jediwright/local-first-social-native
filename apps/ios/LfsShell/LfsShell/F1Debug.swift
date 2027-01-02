@@ -171,7 +171,7 @@ nonisolated struct DebugCustody: Sendable {
 
     /// The same value as `Keychain.service` (rule 4), repeated here because
     /// `Keychain` is main-actor isolated under the project default.
-    static let service = "social.localfirst.shell.frontier"
+    static let service = MovedCopy.keychainService
     let seedAccount: String
     let secretsAccount: String
 

@@ -1,0 +1,7 @@
+// The second test app on iOS (gap register, G-4): the debug build with an app ID
+// of its own, so it sits beside the others. It opens a moved copy of the original
+// app's data. Build it with `xcodebuild -configuration Debug -xcconfig Moved.xcconfig ...`.
+// Without this file the project builds this branch's app, as before.
+PRODUCT_BUNDLE_IDENTIFIER = com.uxminds.lfs.LfsShell.frontier.moved
+INFOPLIST_KEY_CFBundleDisplayName = Moved copy
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG MOVED

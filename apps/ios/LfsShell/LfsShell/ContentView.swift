@@ -71,6 +71,7 @@ final class Shell: ObservableObject, @unchecked Sendable {
                 let dir = try FileManager.default.url(
                     for: .applicationSupportDirectory, in: .userDomainMask,
                     appropriateFor: nil, create: true)
+                try MovedCopy.prepare(dir)
                 let path = dir.appendingPathComponent("lfs.sqlite").path
                 let core = try initCore(dbPath: path)
                 // Run 33 — open the three typed docs (defaults reconciled on first launch).
@@ -82,6 +83,7 @@ final class Shell: ObservableObject, @unchecked Sendable {
                 let g = try core.getPings(handle: gh)
                 let t = try core.getThreads(handle: th)
                 await MainActor.run {
+                    MovedCopy.log(Shell.docsSummary(p, g, t))
                     self.core = core
                     self.pins = core.pins()
                     self.profileHandle = ph
@@ -100,8 +102,10 @@ final class Shell: ObservableObject, @unchecked Sendable {
                 }
             } catch let e as CoreError {
                 // A-O22 check: typed catch compiles and binds — one class per error.
+                MovedCopy.log("init error: \(String(describing: e))")
                 await MainActor.run { self.status = "init error: \(String(describing: e))" }
             } catch {
+                MovedCopy.log("init error: \(error.localizedDescription)")
                 await MainActor.run { self.status = "init error: \(error.localizedDescription)" }
             }
         }
@@ -131,6 +135,7 @@ final class Shell: ObservableObject, @unchecked Sendable {
                 return
             }
             guard let seed = Keychain.readDeviceSeed() else {
+                MovedCopy.log("identity: enrolled, no device key yet")
                 await MainActor.run { self.identityStatus = "identity: enrolled, NO device seed in Keychain (recovery = Run 40)" }
                 return
             }
@@ -140,8 +145,10 @@ final class Shell: ObservableObject, @unchecked Sendable {
                 await MainActor.run {
                     self.identityStatus = "identity: reloaded from Keychain seed (\(seed.count) bytes)"
                     self.apply(snap)
+                    MovedCopy.log(self.identityStatus + Shell.groupLine(snap))
                 }
             } catch {
+                MovedCopy.log("identity: reload error: \(String(describing: error))")
                 await MainActor.run { self.identityStatus = "identity: reload error: \(String(describing: error))" }
             }
         }
@@ -196,10 +203,13 @@ final class Shell: ObservableObject, @unchecked Sendable {
                     self.recoveryStatus = "recovery: OK — admin \(report.adminFingerprint.prefix(16))…, identity members \(report.identityMembers), groups migrated \(report.groupsMigrated), unrecovered \(report.groupsUnrecovered.count), new device \(report.deviceKey.deviceFingerprint.prefix(16))… seed \(stored ? "in Keychain" : "KEYCHAIN WRITE FAILED")"
                     self.identityStatus = "identity: RECOVERED — new device seed in Keychain (\(report.deviceKey.deviceSecret.count) bytes)"
                     self.apply(snap)
+                    MovedCopy.log("recovery: ok, groups migrated \(report.groupsMigrated), unrecovered \(report.groupsUnrecovered.count), device key \(stored ? "stored" : "NOT STORED")" + Shell.groupLine(snap))
                 }
             } catch let e as CoreError {
+                MovedCopy.log("recovery: error: \(String(describing: e))")
                 await MainActor.run { self.recoveryStatus = "recovery: error: \(String(describing: e))" }
             } catch {
+                MovedCopy.log("recovery: error: \(error.localizedDescription)")
                 await MainActor.run { self.recoveryStatus = "recovery: error: \(error.localizedDescription)" }
             }
         }
@@ -280,6 +290,10 @@ final class Shell: ObservableObject, @unchecked Sendable {
             version: core.membershipVersion(groupId: demoGroup),
             deviceLevel: lvl,
             members: core.groupMembers(groupId: demoGroup))
+    }
+
+    private static func groupLine(_ s: MembershipSnapshot) -> String {
+        "; group \(demoGroup): device \(s.deviceLevel), version \(s.version), members \(s.members.count)"
     }
 
     @MainActor private func apply(_ s: MembershipSnapshot) {
@@ -442,7 +456,7 @@ enum PingDisplay {
 /// synced, never migrated to another device). The cold admin seeds are NOT
 /// stored here or anywhere on the device.
 enum Keychain {
-    static let service = "social.localfirst.shell.frontier"
+    static let service = MovedCopy.keychainService
     static let account = "device-seed"
 
     static func storeDeviceSeed(_ seed: Data) -> Bool {
@@ -502,6 +516,9 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Only in the second test app, which looks the same otherwise.
+                if MovedCopy.on { Text(MovedCopy.notice).font(.title2).foregroundStyle(.red) }
+
                 // Frontier F-7 (Debug only; EmptyView in Release)
                 F7Section(core: { shell.core })
 
@@ -558,7 +575,8 @@ struct ContentView: View {
                 Divider()
                 Text("Recovery (Run 40)").font(.headline)
                 Text("Paste a cold admin seed (64 hex) — decoded on this device, never stored").font(.footnote)
-                TextField("cold admin seed, 64 hex", text: $shell.recoverySeedHex)
+                // Hidden on screen, and not learned by the keyboard.
+                SecureField("cold admin seed, 64 hex", text: $shell.recoverySeedHex)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.caption, design: .monospaced))
                     .autocorrectionDisabled()

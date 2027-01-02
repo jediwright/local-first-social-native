@@ -1,0 +1,36 @@
+Second test app on iOS, built from a5ea728 plus this commit's code (Debug with
+Moved.xcconfig, subduction feature on), run on 2027-01-01 on an iPhone 17 Pro. The file
+it opened is a copy of the original iPhone app's stored test identity and its one group,
+moved from Keyhive 0.5 (90fe4a51) to 0.13.0 by the mover. Key prefixes are left out.
+
+== Copying the original app's database to the Mac (devicectl, reading only)
+two copies in a row matched, and no save was in progress
+group:demo 1520 bytes, group:demo.keyops 1040, identity 988, identity-keyops 696
+documents: none
+
+== Moving that copy on the Mac
+identity made again; group demo made again, 5 stand-in members waiting to join
+this branch's recovery code opened throwaway copies of the result with each of the two
+backup keys: groups recovered 1 of 1; adding a member, restarting and removing them worked
+the copy it read was unchanged, byte for byte
+
+== iPhone: installed beside the other two apps, first launch
+file: put in place, 12288 bytes
+docs ok: profile=(empty) trust=0 pings=0/0ch threads=0/0msg
+identity: enrolled, no device key yet
+
+== Recover identity, with the second backup key the mover made for this copy
+recovery: ok, groups migrated 1, unrecovered 0, device key stored
+group demo: device admin, version 0, members 1
+
+== Closed and opened twice, the same each time
+docs ok: profile=(empty) trust=0 pings=0/0ch threads=0/0msg
+identity: reloaded from Keychain seed (32 bytes)
+group demo: device admin, version 0, members 1
+
+== Stored rows afterward
+group:demo 334 bytes, group:demo.keyops 165, identity 501, identity-keyops 495,
+moved-notes 588 (the mover's signed notes)
+
+== The other apps (original and frontier), before installing and at the end
+database checksum: the same for both

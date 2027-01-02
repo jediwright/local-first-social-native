@@ -625,3 +625,46 @@ checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed wa
               nothing new is stored by the core · keyhive version recorded yes (0.13.0; no
               local patch) · app IDs: the two earlier ones unchanged, one added (rule 4)
 ```
+
+```
+exp:          F-13 — the moved copy on an iPhone
+date:         2027-01-01
+base:         frontier@a5ea728 · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can the iPhone's own data be copied off, moved from Keyhive 0.5 to 0.13 and
+              opened in an app beside the original, leaving the original as it is?
+tried:        1. Copied the original app's database from the iPhone 17 Pro to the Mac with
+                 Apple's devicectl, which only read it. Two copies in a row matched.
+              2. Moved that copy with the mover (G-4).
+              3. Added Moved.xcconfig: this branch's debug build with the app ID
+                 com.uxminds.lfs.LfsShell.frontier.moved, its own name and Keychain service, and
+                 a notice at the top. The project file didn't change.
+              4. Installed it beside the original app and this branch's app. The Mac put the
+                 moved file in the new app's Documents folder, and the app took it from there
+                 at its first launch.
+              5. Recovered the identity with a backup key, then closed and opened the app twice.
+result:       Held:
+              - The identity and the group recovered, and the iPhone got a key of its own. Both
+                were there after each restart.
+              - The databases of the other two apps did not change.
+              To know:
+              - The iPhone's copy held no documents either, so documents have still only been
+                opened from made-up data.
+              - The group's earlier members were stand-ins without keys, so the group has one
+                member, the device.
+              - Without a moved file the app stops before opening anything, so it can't start an
+                empty database by mistake.
+              - The app keeps its copy out of iCloud and computer backups.
+              - The recovery key field now hides what is typed, in every iOS build.
+              - The sync test section has its own test identity. It isn't connected to the moved
+                one.
+              Not run: a physical Android device.
+              Evidence: evidence/F-13/moved-copy-iphone.txt.
+gap:          G-4
+outcome:      park — the app stays on this branch, for testing only. main moves once, when
+              Keyhive's new keys are out (G-4)
+checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed warnings; no
+              package changed · cold_keys_are_exported_and_never_persisted pass; extended no,
+              nothing new is stored by the core · keyhive version recorded yes (0.13.0; no
+              local patch) · app IDs: the earlier ones unchanged, one added (rule 4)
+```
