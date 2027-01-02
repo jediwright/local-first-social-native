@@ -10,7 +10,7 @@ Each gap records:
 
 - **Gap:** what's missing or doesn't work, in one or two sentences.
 - **Evidence:** file and line where it shows up, at the pinned version.
-- **Latest Keyhive:** Fixed in Keyhive on 2026-10-12: pull request #260 merged as `2bb83d6`. It removes the sort and returns every prekey event, and adds a test for the relay case (`1054adf`). At `2bb83d6` the app restores without its stored member events: the device's own export now carries the member it knows only by contact card (F-3). Keyhive's `main` has since moved past `2bb83d6` with a change to the stored group-encryption operations; this branch stays at `2bb83d6` until a separate experiment moves it.
+- **Latest Keyhive:** whether it still holds on Keyhive's current `main`, and when that was checked.
 - **Workaround in the app:** what the app does instead today.
 - **Possible fix:** the level (0, 1 or 2, as in the charter) and where the change would go.
 - **Next step:** keep local · ask in `#keyhive` · open an issue · open a pull request.
@@ -109,7 +109,7 @@ Each gap records:
 - **Not carried over:** permission history, and content the device can't open. Recovery from a lost device is separate.
 - **Revisit if** the new keys slip well past early 2027 or their design changes, Keyhive adds support for reading older formats, or `main` needs a security fix that only a newer Keyhive has.
 
-**Where it stands (2027-01-01):** The mover is built, and its code is still local. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, then a copy of the iPhone's, and this branch's own recovery code opened both results. Neither copy held documents, so moving documents has only been tested on made-up data.
+**Where it stands (2027-01-01):** The mover is built, and its code is in [a repo of its own](https://github.com/jediwright/keyhive-mover), published as a dated experiment. It moved a copy of the emulator's identity and its one group from 0.5 to 0.13, then a copy of the iPhone's, and this branch's own recovery code opened both results. Neither copy held documents, so moving documents has only been tested on made-up data.
 
 **The second test app (F-12, F-13):** It is installed on the emulator and on the iPhone, beside the original app and this branch's app, and neither of those changed on either device. On each it opened that device's moved copy, recovered the identity and its group with a backup key, and still had both after two restarts.
 
@@ -145,7 +145,7 @@ Each gap records:
 - On 2026-10-14, at `2bb83d6`, the merge of pull request #260: the same seven cases all pass, the relay case included, and Keyhive's own `keyhive_core` tests pass (275 pass, 0 fail, 3 ignored upstream; the 3 more than at `a691f34` are one new test each from pull requests #250 and #254 and the relay test added on #260). Output is in `evidence/F-3/step6-keyhive-repro.txt`, `step6-keyhive-suite.txt` and `step6-count-reconciliation.txt`.
 - In the app at `2bb83d6` (F-3): with the stored member events left out, the restore has nothing pending and reads, in the core and on an Android emulator and an iPhone.
 
-**Latest Keyhive:** Reproduced on 2026-10-08 at `49c2e1d`, the commit on Keyhive's `main` that pull request #260 is based on: with the two cases that call `KeyOp::topsort` set aside, three of the remaining seven reproduction cases pass and four fail, the same four as at `35460ba`. The fix is not on `main` while the pull request is open.
+**Latest Keyhive:** Fixed in Keyhive on 2026-10-12: pull request #260 merged as `2bb83d6`. It removes the sort and returns every prekey event, and adds a test for the relay case (`1054adf`). At `2bb83d6` the app restores without its stored member events: the device's own export now carries the member it knows only by contact card (F-3). Keyhive's `main` has since moved past `2bb83d6` with a change to the stored group-encryption operations, and this branch moved to 0.13.0 in F-4. Before the fix, it was reproduced on 2026-10-08 at `49c2e1d`, the commit on Keyhive's `main` that pull request #260 is based on: with the two cases that call `KeyOp::topsort` set aside, three of the remaining seven reproduction cases pass and four fail, the same four as at `35460ba`.
 
 **Workaround in the app:** Store the prekey event from each added member's contact card beside Keyhive's export, as the app already does for groups. This supplies the one event the sort leaves out, and the document replays completely (F-1 run 5). Redundant at `2bb83d6` (F-3); kept until a separate experiment removes it.
 
