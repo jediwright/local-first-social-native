@@ -93,7 +93,7 @@ pub struct F7Pending {
 }
 
 #[cfg(feature = "subduction")]
-pub(crate) use on::F7Side;
+pub(crate) use on::{am, bc, doc_id, hex, no, relay_link, unhex, F7Side, SHOWN};
 
 #[cfg(not(feature = "subduction"))]
 pub(crate) use off::F7Side;
@@ -127,7 +127,7 @@ mod on {
     use super::*;
     use crate::docs::{parse_rfc3339_utc, Message, ThreadsDoc};
     use crate::f1_device::{read_row, short};
-    use crate::f6_sync::{Pulled, SavedCommit, SyncNode};
+    use crate::f6_sync::{Pulled, SavedCommit, SyncNode, EXCHANGE, QUIET, ROUND};
     use crate::hive::{self, rng};
     use crate::runtime::rt;
     use crate::storage::{self, DocStore, SyncRows};
@@ -139,28 +139,22 @@ mod on {
     use keyline::power::Power;
     use rand::Rng as _;
     use std::collections::HashMap;
-    use std::time::Duration;
     use subduction_core::peer::id::PeerId;
-    use tokio::time::{sleep, timeout, Instant};
+    use tokio::time::{sleep, Instant};
 
     /// The one thread. Its list is made by the device that starts it, for the
     /// same reason the document is: two lists under one name don't merge.
     const THREAD: &str = "shared";
     const CARD: &str = "lfs-device:";
     const INVITE: &str = "lfs-thread:";
-    const DIAL: Duration = Duration::from_secs(8);
-    const EXCHANGE: Duration = Duration::from_secs(20);
     /// How many digits of a device's id the screens show, as `short` cuts it.
-    const SHOWN: usize = 13;
-    const ROUND: Duration = Duration::from_millis(300);
-    /// Rounds in a row with nothing new before a sync counts as finished.
-    const QUIET: u32 = 3;
+    pub(crate) const SHOWN: usize = 13;
 
-    fn no(msg: impl Into<String>) -> CoreError {
+    pub(crate) fn no(msg: impl Into<String>) -> CoreError {
         CoreError::Frontier(msg.into())
     }
 
-    fn am(e: impl std::fmt::Display) -> CoreError {
+    pub(crate) fn am(e: impl std::fmt::Display) -> CoreError {
         CoreError::Automerge(e.to_string())
     }
 
@@ -241,8 +235,8 @@ mod on {
                 F7Step::Start { relay } => {
                     self.free_to_begin()?;
                     let (url, peer) = relay_link(&relay)?;
-                    self.dial(url, peer).await?;
-                    let known = self.learn(peer).await;
+                    self.node.dial(url, peer).await?;
+                    let known = self.node.learn(peer).await;
                     let _ = self.node.disconnect(peer).await;
                     self.start(known?).await
                 }
@@ -337,7 +331,7 @@ mod on {
             let (url, peer) = relay_link(link)?;
             let began = Instant::now();
             let had = self.count();
-            self.dial(url, peer).await?;
+            self.node.dial(url, peer).await?;
             let result = self.exchange(peer, doc).await;
             let _ = self.node.disconnect(peer).await;
             let accepted = result?;
@@ -350,28 +344,6 @@ mod on {
                 format!("synced in {} ms, {got} new message(s)", began.elapsed().as_millis())
             };
             self.stage(done, None).await
-        }
-
-        async fn dial(&self, url: &str, peer: PeerId) -> Result<(), CoreError> {
-            match timeout(DIAL, self.node.connect(url, peer)).await {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(e)) => Err(no(format!("couldn't reach the relay at {url}: {e}"))),
-                Err(_) => Err(no(format!("couldn't reach the relay at {url}: no answer in {} s", DIAL.as_secs()))),
-            }
-        }
-
-        /// Keyhive must know the relay's key before it can be a member. The
-        /// relay sends it once connected.
-        async fn learn(&self, peer: PeerId) -> Result<Identifier, CoreError> {
-            let id = Identifier::from_bytes(*peer.as_bytes()).map_err(|_| no("the relay link's key isn't a key"))?;
-            let start = Instant::now();
-            while !self.node.hive.has_agent(id).await.map_err(|e| no(format!("{e:?}")))? {
-                if start.elapsed() > EXCHANGE {
-                    return Err(no("the relay connected but never sent its key"));
-                }
-                sleep(Duration::from_millis(50)).await;
-            }
-            Ok(id)
         }
 
         /// Trade key events and ciphertext until several rounds bring nothing
@@ -503,11 +475,11 @@ mod on {
         }
     }
 
-    fn bc(e: bincode::Error) -> CoreError {
+    pub(crate) fn bc(e: bincode::Error) -> CoreError {
         no(e.to_string())
     }
 
-    fn doc_id(id: [u8; 32]) -> Result<DocumentId, CoreError> {
+    pub(crate) fn doc_id(id: [u8; 32]) -> Result<DocumentId, CoreError> {
         // Subduction's relay leaves zero-padded ids open to anyone.
         if id[16..].iter().all(|b| *b == 0) {
             return Err(no("not a thread's id"));
@@ -517,17 +489,17 @@ mod on {
 
     /// `ws://host:port/#<the relay's key in hex>`. The key is part of the link
     /// so that nothing else can answer in the relay's place.
-    fn relay_link(link: &str) -> Result<(&str, PeerId), CoreError> {
+    pub(crate) fn relay_link(link: &str) -> Result<(&str, PeerId), CoreError> {
         let (url, key) = link.trim().split_once('#').ok_or_else(|| no("the relay link has no #key at the end"))?;
         let key: [u8; 32] = unhex(key, "", "the relay's key")?.try_into().map_err(|_| no("the relay link's key is incomplete"))?;
         Ok((url, PeerId::new(key)))
     }
 
-    fn hex(b: &[u8]) -> String {
+    pub(crate) fn hex(b: &[u8]) -> String {
         b.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    fn unhex(code: &str, prefix: &str, what: &str) -> Result<Vec<u8>, CoreError> {
+    pub(crate) fn unhex(code: &str, prefix: &str, what: &str) -> Result<Vec<u8>, CoreError> {
         // Copying between devices can wrap a long code.
         let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
         code.strip_prefix(prefix)

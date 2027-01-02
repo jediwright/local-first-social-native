@@ -668,3 +668,66 @@ checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed wa
               nothing new is stored by the core · keyhive version recorded yes (0.13.0; no
               local patch) · app IDs: the earlier ones unchanged, one added (rule 4)
 ```
+
+```
+exp:          F-14 — encrypted sync on the person's own identity (core only)
+date:         2027-01-01
+base:         frontier@cb989df · keyhive 0.13.0 (from crates.io; no local patch) · subduction
+              1fe0c60 (no local patch)
+question:     Can threads sync, and phones be added and removed, under the identity the app
+              sets up or recovers, instead of a separate test identity (F-7, F-8)?
+tried:        1. Wrote identity_sync.rs: start a thread, link a phone, invite or remove a
+                 person, remove a phone, write, sync. A screen can call it; none does yet.
+              2. Made people the members. A phone belongs to its identity and to nothing else,
+                 so adding or removing one happens once and holds for every thread.
+              3. A one-time key starts each thread and group in the identity's name and is
+                 dropped. Recover adds a phone to the identity only.
+              4. New rules: a phone adds people at its own level or below, and removes those it
+                 added. Removing anyone else, or a phone, takes a backup key.
+              5. Gave each thread a document of its own and copied its messages in. The stored
+                 threads document isn't changed.
+              6. Tested with made-up people, each phone a separate database, and Subduction's
+                 own relay between them.
+result:       Held:
+              - New threads opened on the other phone 40 of 40 times, before and after a
+                restart, for a phone that was set up, one that was recovered and one that was
+                linked.
+              - A linked phone got every thread. A friend invited by one phone was in for both.
+              - A phone removed with a backup key was told so, got nothing new from the relay,
+                and could not write. Its keys opened nothing new when a test handed it
+                everything the others held.
+              - A phone linked after that removal read the whole thread.
+              - The file a friend or a second phone holds names no other group. A thread's
+                document names no other thread.
+              - No backup key and no phone's secret is in the stored file.
+              Broke, and fixed:
+              - Setup and Recover publish a phone key and drop its secret half, so a second
+                phone opened 0 of 40 new threads. The first time sync opens, the phone now
+                replaces such a key.
+              - Keyhive's export leaves out the keys and certificates of people who were
+                removed, and the thread's key changes can't be replayed without them. The phone
+                now keeps every public event it has held.
+              - The relay refused a linked phone until it had seen the threads' certificates,
+                so the code for a new phone carries them.
+              To know:
+              - After a phone is linked, another phone must sync twice before the new one can
+                read. The sync says so.
+              - Removing a phone also removes the people it had invited. The app lists them, to
+                be invited again.
+              - A linked phone could add another phone to the identity without a backup key.
+                The app asks for one; Keyhive doesn't.
+              - A person's code is about 4,900 characters, so it needs a file or several QR
+                codes.
+              - This changes groups set up on this branch from now on. Test data from before
+                keeps its old members, so a test app should start again from a fresh copy.
+              Not run: any screen or device; moved data; a crash between two saves; a phone
+              recovered in place reading its older threads.
+              Evidence: evidence/F-14/identity-sync.txt.
+gap:          G-4
+outcome:      park — the core stays on this branch. Screens and device runs wait for a Keyhive
+              release with the new keys (G-4)
+checks:       gitleaks clean · cargo audit: no findings beyond the 5 allowed warnings; no
+              package changed · cold_keys_are_exported_and_never_persisted pass; extended yes,
+              for the new rows and a linked phone · keyhive version recorded yes (0.13.0; no
+              local patch) · app IDs unchanged yes
+```

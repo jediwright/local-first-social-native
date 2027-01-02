@@ -74,6 +74,34 @@ pub struct SyncRows {
     pub thread: Vec<u8>,
 }
 
+/// Frontier (step 6): `bincode` over `Vec<(String, [u8; 32], Vec<([u8; 32],
+/// String)>)>`: each synced thread's name on this device, its document id, and
+/// this device's names for the people in it.
+pub const FORMAT_SYNC_THREADS_V1: &str = "lfs.sync-threads.v1";
+
+/// Frontier (step 6): what a device stores of the threads synced under its own
+/// identity. As in `SyncRows`, no seed or secret belongs in here.
+pub struct IdentitySyncRows {
+    /// The identity's own two rows, its keys and its certificates, when they
+    /// are to follow what the sync learned.
+    pub identity: Option<(Vec<u8>, Vec<u8>)>,
+    /// Keyhive's public events, tag `FORMAT_KEYHIVE_DOC_EVENTS_V1`.
+    pub keys: Vec<u8>,
+    /// Tag `FORMAT_SYNC_THREADS_V1`.
+    pub index: Vec<u8>,
+    /// For each thread its document id in hex, its commits (tag
+    /// `FORMAT_SUBDUCTION_COMMITS_V1`), and its Automerge `save()` bytes.
+    pub threads: Vec<(String, Vec<u8>, Vec<u8>)>,
+}
+
+pub const ROW_IDENTITY_SYNC_KEYS: &str = "sync:keys";
+pub const ROW_IDENTITY_SYNC_THREADS: &str = "sync:threads";
+
+/// The two rows of one thread: its commits and its messages.
+pub fn identity_sync_rows_of(thread: &str) -> (String, String) {
+    (format!("sync:commits:{thread}"), format!("sync:messages:{thread}"))
+}
+
 pub const ROW_SYNC_KEYS: &str = "f7:keys";
 pub const ROW_SYNC_COMMITS: &str = "f7:commits";
 pub const ROW_SYNC_MESSAGES: &str = "f7:messages";
@@ -117,6 +145,9 @@ pub trait DocStore: Send + Sync {
     /// crash must not leave commits without the keys to open them. Tags
     /// stamped here.
     fn write_sync_rows(&self, rows: &SyncRows) -> rusqlite::Result<()>;
+    /// Frontier (step 6) — write everything synced under the identity, all or
+    /// none. Tags stamped here.
+    fn write_identity_sync_rows(&self, rows: &IdentitySyncRows) -> rusqlite::Result<()>;
     /// Run 39 — the row ids under `prefix`, sorted. The group reload path
     /// enumerates its app-owned rows (`group:<app id>` / `group:<app id>.keyops`)
     /// with it; no format is assumed here — each row's tag is checked by the
@@ -184,6 +215,22 @@ impl DocStore for SqliteStore {
     }
     fn write_keyhive_encrypted_content(&self, id: &str, bytes: &[u8]) -> rusqlite::Result<()> {
         self.upsert(id, FORMAT_KEYHIVE_ENCRYPTED_CONTENT_V2, bytes)
+    }
+    fn write_identity_sync_rows(&self, rows: &IdentitySyncRows) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        if let Some((keys, certificates)) = &rows.identity {
+            put(&tx, crate::ceremony::IDENTITY_KEYOPS_ROW_ID, FORMAT_KEYHIVE_STATIC_EVENTS_V1, keys)?;
+            put(&tx, crate::ceremony::IDENTITY_ROW_ID, FORMAT_KEYHIVE_STATIC_DELEGATIONS_V1, certificates)?;
+        }
+        put(&tx, ROW_IDENTITY_SYNC_KEYS, FORMAT_KEYHIVE_DOC_EVENTS_V1, &rows.keys)?;
+        put(&tx, ROW_IDENTITY_SYNC_THREADS, FORMAT_SYNC_THREADS_V1, &rows.index)?;
+        for (thread, commits, messages) in &rows.threads {
+            let (c, m) = identity_sync_rows_of(thread);
+            put(&tx, &c, FORMAT_SUBDUCTION_COMMITS_V1, commits)?;
+            put(&tx, &m, FORMAT_AUTOMERGE_SAVE_V1, messages)?;
+        }
+        tx.commit()
     }
     fn write_sync_rows(&self, rows: &SyncRows) -> rusqlite::Result<()> {
         let mut conn = self.conn.lock().unwrap();

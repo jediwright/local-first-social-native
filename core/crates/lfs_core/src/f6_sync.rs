@@ -31,6 +31,7 @@ use keyhive_core::event::static_event::StaticEvent;
 use keyhive_core::keyhive::Keyhive;
 use keyhive_core::listener::no_listener::NoListener;
 use keyhive_core::principal::document::id::DocumentId;
+use keyhive_core::principal::group::id::GroupId;
 use keyhive_core::principal::individual::op::KeyOp;
 use keyhive_core::principal::individual::state::PrekeyState;
 use keyhive_core::principal::individual::IndividualState;
@@ -44,9 +45,10 @@ use sedimentree_core::codec::error::{DecodeError, UnknownSchema};
 use sedimentree_core::depth::CountLeadingZeroBytes;
 use sedimentree_core::id::SedimentreeId;
 use sedimentree_core::loose_commit::{id::CommitId, LooseCommit};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::IntoFuture;
 use std::sync::Arc;
+use std::time::Duration;
 use subduction_core::authenticated::Authenticated;
 use subduction_core::connection::message::{
     BatchSyncResponse, SyncMessage, TryAsBatchSyncResponse, TryAsSubscribeRequest, MESSAGE_SCHEMA,
@@ -75,6 +77,7 @@ use subduction_keyhive::{KeyhiveMessage, KeyhivePeerId, MemoryKeyhiveStorage, Sy
 use subduction_websocket::timeout::FuturesTimerTimeout;
 use subduction_websocket::tokio::client::TokioWebSocketClient;
 use subduction_websocket::tokio::TokioSpawn;
+use tokio::time::{sleep, timeout, Instant};
 
 type Conn = MessageTransport<TokioWebSocketClient>;
 type Policy = SubductionKeyhive<
@@ -97,6 +100,12 @@ type Sealed = EncryptedContent<Vec<u8>, ChangeId>;
 pub(crate) type SavedCommit = (DocumentId, Vec<u8>, Vec<u8>);
 
 const CALL: CallTimeout = CallTimeout::TimeoutMillis(3_000);
+const DIAL: Duration = Duration::from_secs(8);
+/// The longest a sync goes on, and how long to wait for the relay's key.
+pub(crate) const EXCHANGE: Duration = Duration::from_secs(20);
+pub(crate) const ROUND: Duration = Duration::from_millis(300);
+/// Rounds in a row with nothing new before a sync counts as finished.
+pub(crate) const QUIET: u32 = 3;
 
 fn fr(e: impl std::fmt::Debug) -> CoreError {
     CoreError::Frontier(crate::f1_device::scrub(&format!("{e:?}")))
@@ -168,6 +177,71 @@ fn own_keys_archive(secrets: &[u8], own: &IndividualState) -> Result<Archive<Cha
         keyhive_codec::prefixed::encode_len(0, &mut bytes);
     }
     Archive::decode(&bytes).map_err(fr)
+}
+
+/// Keyhive holding `events`, running as the key `seed` for one signature or two
+/// and then dropped. Its own prekeys are made up here and go nowhere. It gets
+/// the certificates and public keys only: what it signs follows from those, and
+/// the documents' own key changes are left to the members who can read them.
+async fn hive_as(seed: &[u8; 32], events: &Events) -> Result<SendableRuntimeKeyhive, CoreError> {
+    let (hive, _, _) = hive_for(seed, None, &vec![]).await?;
+    let events = events.iter().filter(|e| !hive::changes_keys(e)).cloned().collect();
+    match hive.ingest_unsorted_static_events(events).await.len() {
+        0 => Ok(hive),
+        n => Err(fr(format!("{n} key events could not be applied"))),
+    }
+}
+
+/// What `hive` knows beyond `before`, less its own prekeys.
+async fn news(hive: &SendableRuntimeKeyhive, before: &Events) -> Result<Events, CoreError> {
+    let me = hive.id().into();
+    let all = hive.static_events_for_agent(hive.id()).await.map_err(fr)?.into_values();
+    Ok(all.filter(|e| !before.contains(e) && hive::prekey_issuer(e) != Some(me)).collect())
+}
+
+/// Create the Keyhive document for `am` in the name of `owner`, an identity
+/// that `events` describe. A one-time key does it and is dropped, so that no
+/// phone is a member of the thread by itself. Returns what to take in.
+pub(crate) async fn found(
+    events: &Events,
+    owner: Identifier,
+    am: &mut automerge::AutoCommit,
+) -> Result<(DocumentId, Events), CoreError> {
+    let mut seed = [0u8; 32];
+    rand::Rng::fill_bytes(&mut hive::rng(), &mut seed);
+    let one_time = hive_as(&seed, events).await?;
+    let heads = NonEmpty::from_vec(am.get_heads().iter().map(change_id).collect()).ok_or_else(|| fr("nothing written yet"))?;
+    let doc = one_time.generate_doc(vec![owner], heads).await.map_err(fr)?;
+    let all: Events = one_time.static_events_for_agent(one_time.id()).await.map_err(fr)?.into_values().collect();
+    Ok((doc, all.into_iter().filter(|e| !events.contains(e)).collect()))
+}
+
+/// What a backup key signs for its identity.
+pub(crate) enum Backup {
+    /// Add this phone to the identity.
+    Link(Identifier),
+    /// Remove this member from the document, and whoever it let in.
+    Remove(Identifier, DocumentId),
+}
+
+/// Sign `act` with the backup key `seed` of `identity`. Returns what to take in.
+pub(crate) async fn with_backup_key(
+    seed: &[u8; 32],
+    events: &Events,
+    identity: Identifier,
+    act: Backup,
+) -> Result<Events, CoreError> {
+    let hive = hive_as(seed, events).await?;
+    let held = hive.reachable_members(GroupId::from(identity)).await.map_err(fr)?;
+    if held.get(&hive.id().into()) != Some(&Power::Admin) {
+        return Err(CoreError::Frontier("that isn't a backup key of this identity".into()));
+    }
+    match act {
+        Backup::Link(phone) => hive.add_member(phone, DocumentId::from(identity), Power::Edit).await.map(|_| ()).map_err(fr)?,
+        // `false`: whoever it let in goes too.
+        Backup::Remove(who, from) => hive.revoke_member(who, false, from).await.map(|_| ()).map_err(fr)?,
+    }
+    news(&hive, events).await
 }
 
 /// What one `pull` did.
@@ -274,6 +348,31 @@ impl SyncNode {
         Ok(())
     }
 
+    /// `connect`, with an end to the waiting and words for the screen.
+    pub(crate) async fn dial(&self, url: &str, relay: PeerId) -> Result<(), CoreError> {
+        let no = |why: String| CoreError::Frontier(format!("couldn't reach the relay at {url}: {why}"));
+        match timeout(DIAL, self.connect(url, relay)).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(e)) => Err(no(e.to_string())),
+            Err(_) => Err(no(format!("no answer in {} s", DIAL.as_secs()))),
+        }
+    }
+
+    /// Keyhive must know the relay's key before it can be a member. The relay
+    /// sends it once connected.
+    pub(crate) async fn learn(&self, relay: PeerId) -> Result<Identifier, CoreError> {
+        let id = Identifier::from_bytes(*relay.as_bytes())
+            .map_err(|_| CoreError::Frontier("the relay link's key isn't a key".into()))?;
+        let start = Instant::now();
+        while !self.hive.has_agent(id).await.map_err(fr)? {
+            if start.elapsed() > EXCHANGE {
+                return Err(CoreError::Frontier("the relay connected but never sent its key".into()));
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+        Ok(id)
+    }
+
     pub(crate) async fn disconnect(&self, relay: PeerId) -> Result<(), CoreError> {
         self.node.disconnect_from_peer(&relay).await.map(|_| ()).map_err(fr)
     }
@@ -336,6 +435,69 @@ impl SyncNode {
         Ok(all.into_iter().filter(|(_, can)| *can >= Power::Edit).map(|(who, _)| who).collect())
     }
 
+    /// Everyone who reaches `subject`, a document or an identity, by any route.
+    pub(crate) async fn levels(&self, subject: Identifier) -> Result<BTreeMap<Identifier, Power>, CoreError> {
+        self.hive.reachable_members(GroupId::from(subject)).await.map_err(fr)
+    }
+
+    /// Who `subject` itself names as a member, each with who added them.
+    pub(crate) async fn named(&self, subject: Identifier) -> Result<BTreeMap<Identifier, BTreeSet<Identifier>>, CoreError> {
+        let mut out = BTreeMap::<_, BTreeSet<_>>::new();
+        for d in self.hive.delegations_about(subject).await.map_err(fr)? {
+            let d = (*d).clone().verify().map_err(fr)?;
+            out.entry(d.payload().audience).or_default().insert(d.issuer());
+        }
+        Ok(out)
+    }
+
+    /// Take in events from elsewhere. All of them must apply.
+    pub(crate) async fn take(&self, events: Events) -> Result<(), CoreError> {
+        match self.hive.ingest_unsorted_static_events(events).await.len() {
+            0 => Ok(()),
+            n => Err(fr(format!("{n} key events could not be applied"))),
+        }
+    }
+
+    /// Replace every prekey this device has published without holding its
+    /// secret: others would lock content with it, and nobody could open that.
+    /// The identity ceremony and Recover each publish one. Returns how many.
+    pub(crate) async fn retire_lost_keys(&self) -> Result<usize, CoreError> {
+        let held = hive::secret_pairs(&self.secrets().await)?;
+        let (mut made, mut replaced) = (Vec::new(), BTreeSet::new());
+        for event in self.events().await?.iter().filter(|e| hive::prekey_issuer(e) == Some(self.id())) {
+            match event {
+                StaticEvent::PrekeysExpanded(op) => made.push(op.clone().verify().map_err(fr)?.payload().share_key),
+                StaticEvent::PrekeyRotated(op) => {
+                    let op = op.clone().verify().map_err(fr)?;
+                    replaced.insert(op.payload().old);
+                    made.push(op.payload().new);
+                }
+                _ => {}
+            }
+        }
+        let lost: Vec<_> = made.into_iter().filter(|k| !replaced.contains(k) && !held.contains_key(&k.to_bytes())).collect();
+        for key in &lost {
+            self.hive.rotate_prekey(*key).await.map_err(fr)?;
+        }
+        Ok(lost.len())
+    }
+
+    /// Change this device's key in `doc`, which also lets in members the
+    /// document's keys don't cover yet. Makes a secret: save before sending.
+    pub(crate) async fn renew(&self, doc: DocumentId) -> Result<(), CoreError> {
+        self.hive.force_pcs_update(doc).await.map(|_| ()).map_err(fr)
+    }
+
+    /// Remove `who` from `doc`, and whoever `who` let in.
+    pub(crate) async fn revoke(&self, who: Identifier, doc: DocumentId) -> Result<(), CoreError> {
+        self.hive.revoke_member(who, false, doc).await.map(|_| ()).map_err(fr)
+    }
+
+    /// Whether this device may write to `doc` today, by any route.
+    pub(crate) async fn can_write(&self, doc: DocumentId) -> Result<bool, CoreError> {
+        Ok(self.hive.access_for_doc(self.id(), doc).await.map_err(fr)?.is_some_and(|p| p >= Power::Edit))
+    }
+
     /// Whether this device was a member of `doc` and has learned it no longer is.
     pub(crate) async fn was_removed(&self, doc: DocumentId) -> Result<bool, CoreError> {
         Ok(self.hive.revoked_members(doc).await.map_err(fr)?.contains_key(&self.id()))
@@ -386,7 +548,7 @@ impl SyncNode {
         check_author: bool,
     ) -> Result<Pulled, CoreError> {
         let mut out = Pulled::default();
-        let removed = self.was_removed(doc).await?;
+        let removed = !self.can_write(doc).await?;
         let mut opened = BTreeMap::new();
         let mut counts = Vec::new();
         for item in Storage::<Sendable>::load_loose_commits(&self.storage, tree(doc)).await.map_err(fr)? {
@@ -471,8 +633,8 @@ impl SyncNode {
 
     /// Which of `commits` this device can open, past every check but the keys.
     #[cfg(test)]
-    pub(crate) async fn opens(&self, commits: &[SavedCommit]) -> std::collections::BTreeSet<automerge::ChangeHash> {
-        let mut out = std::collections::BTreeSet::new();
+    pub(crate) async fn opens(&self, commits: &[SavedCommit]) -> BTreeSet<automerge::ChangeHash> {
+        let mut out = BTreeSet::new();
         for (doc, _, blob) in commits {
             let content = Sealed::decode(blob.as_slice()).unwrap();
             if self.hive.try_decrypt_content(*doc, &content).await.is_ok() {

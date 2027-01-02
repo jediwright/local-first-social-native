@@ -18,6 +18,9 @@ mod f8_tests;
 #[cfg(all(test, feature = "subduction"))]
 mod f11_tests;
 pub mod groups;
+pub mod identity_sync;
+#[cfg(all(test, feature = "subduction"))]
+mod identity_sync_tests;
 mod hive;
 pub mod policy;
 pub mod resolve;
@@ -155,6 +158,8 @@ pub struct Core {
     /// Frontier (F-7) — the synced test thread; its own identity, never the
     /// identity's device hive.
     f7: Mutex<Option<f7_device::F7Side>>,
+    /// Frontier (step 6) — threads synced under the identity itself.
+    sync: Mutex<Option<identity_sync::IdentitySync>>,
 }
 
 /// Frontier (F-1, step 7) — the device surface for encrypted content on a
@@ -221,6 +226,51 @@ impl Core {
 
     pub fn f7_present(&self) -> bool {
         matches!(self.store.read_tagged(storage::ROW_SYNC_THREAD), Ok(Some(_)))
+    }
+}
+
+/// Frontier (step 6) — encrypted threads synced under the person's own identity
+/// (`identity_sync` module docs). Blocking; shells call these off-main. After
+/// every call but `sync_commit`, save the returned secrets, then call it.
+/// Without the `subduction` feature every call is an error.
+#[uniffi::export]
+impl Core {
+    /// Open sync with this phone's own key: after each launch, and once after
+    /// the ceremony or Recover, with no secrets yet.
+    pub fn sync_open(&self, device_secret: Vec<u8>, prekey_secrets: Option<Vec<u8>>) -> Result<identity_sync::SyncPending, CoreError> {
+        let mut slot = self.sync.lock().unwrap();
+        let (side, pending) = identity_sync::IdentitySync::open(self.store.as_ref(), &device_secret, prekey_secrets.as_deref())?;
+        *slot = Some(side);
+        Ok(pending)
+    }
+
+    /// Make this phone, which has no identity yet, one of the person's phones:
+    /// `code` from `SyncStep::LinkCode` on a phone they have, and a backup key,
+    /// which is not kept. Call `reload_identity` after `sync_commit`.
+    pub fn sync_link(&self, code: String, backup_key: Vec<u8>) -> Result<identity_sync::SyncPending, CoreError> {
+        let mut slot = self.sync.lock().unwrap();
+        let (side, pending) = identity_sync::IdentitySync::link(self.store.as_ref(), &code, &backup_key)?;
+        *slot = Some(side);
+        Ok(pending)
+    }
+
+    pub fn sync_run(&self, step: identity_sync::SyncStep) -> Result<identity_sync::SyncPending, CoreError> {
+        identity_sync::IdentitySync::run(&mut self.sync.lock().unwrap(), self.store.as_ref(), step)
+    }
+
+    /// Remove another of this person's phones, from everything. `phone` is its
+    /// id in the report; the backup key is not kept.
+    pub fn sync_remove_phone(&self, phone: String, backup_key: Vec<u8>) -> Result<identity_sync::SyncPending, CoreError> {
+        identity_sync::IdentitySync::remove_phone(&mut self.sync.lock().unwrap(), &phone, &backup_key)
+    }
+
+    /// Remove a person from a thread, whichever phone invited them.
+    pub fn sync_remove_person(&self, thread: String, person: String, backup_key: Vec<u8>) -> Result<identity_sync::SyncPending, CoreError> {
+        identity_sync::IdentitySync::remove_person(&mut self.sync.lock().unwrap(), &thread, &person, &backup_key)
+    }
+
+    pub fn sync_commit(&self) -> Result<(), CoreError> {
+        identity_sync::IdentitySync::commit(&mut self.sync.lock().unwrap(), self.store.as_ref())
     }
 }
 
@@ -402,7 +452,8 @@ impl Core {
     }
 
     /// Run 38 — the device's own grant level on the group named `group_id`
-    /// (`Admin` on every group it created), or `None` when no such group.
+    /// (`Edit`, through the identity, on every group made since step 6 on this
+    /// branch; `Admin` on earlier ones it created), or `None` when no such group.
     pub fn device_grant_level(&self, group_id: String) -> Option<policy::GrantLevel> {
         self.device.lock().unwrap().as_ref().and_then(|d| d.device_grant_level(&group_id))
     }
@@ -456,8 +507,9 @@ impl Core {
     /// admin seed (primary or recovery, 32 bytes, decoded by the shell from
     /// the 64-hex paste — never persisted by the core, never echoed). Rebuilds
     /// the identity document with the admin as active agent, delegates a NEW
-    /// device `Edit` on it and `Admin` on every persisted group the identity
-    /// document is a member of, rewrites the rows under their existing tags,
+    /// device `Edit` on it, rewrites its rows under their existing tags (the new
+    /// device reaches every group the identity is in through it: step 6 on this
+    /// branch; until then it also got `Admin` on each),
     /// drops the admin signer, and installs the Run 39 reload from the new
     /// seed as the live hive. The new seed crosses once in the report's
     /// `device_key`; the shell custodies it as the ceremony's. Errors: no
@@ -466,6 +518,8 @@ impl Core {
     /// Blocking; dispatch off-main.
     pub fn recover_identity(&self, admin_secret: Vec<u8>) -> Result<groups::RecoveryReport, CoreError> {
         let (report, hive) = groups::DeviceHive::recover(self.store.as_ref(), &admin_secret)?;
+        // Frontier (step 6): what was open ran on the lost key.
+        *self.sync.lock().unwrap() = None;
         *self.device.lock().unwrap() = Some(hive);
         Ok(report)
     }
@@ -516,6 +570,7 @@ impl Core {
             device: Mutex::new(None),
             f1: Mutex::new(None),
             f7: Mutex::new(None),
+            sync: Mutex::new(None),
         })
     }
 
@@ -797,7 +852,7 @@ mod tests {
         assert_eq!(rec.keyops_row_id, ceremony::IDENTITY_KEYOPS_ROW_ID);
         assert_eq!(core.membership_version("g".into()), 0, "session-hive groups do not survive the ceremony");
         assert_eq!(core.grant_member("g".into(), policy::GrantLevel::Read).unwrap(), 1);
-        assert_eq!(core.device_grant_level("g".into()), Some(policy::GrantLevel::Admin));
+        assert_eq!(core.device_grant_level("g".into()), Some(policy::GrantLevel::Edit), "through the identity");
     }
 
     // ---- Run 33 done-when: each doc type crosses the FFI boundary and
@@ -1176,13 +1231,13 @@ mod tests {
             assert_eq!(report.groups_migrated, 1);
             assert!(report.groups_unrecovered.is_empty());
             assert_ne!(report.device_key.device_fingerprint, old_fp);
-            assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Admin), "new device Admin on the migrated group");
+            assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Edit), "the new device acts through the identity");
             let m = core.group_members("demo".into());
-            assert!(m.iter().any(|x| x.is_device && x.level == policy::GrantLevel::Admin && x.fingerprint == report.device_key.device_fingerprint));
-            assert!(m.iter().any(|x| !x.is_device && x.fingerprint == old_fp), "the lost device stays listed (item (p), HELD)");
-            let peers: Vec<groups::GroupMember> = m.iter().filter(|x| !x.is_device && x.fingerprint != old_fp).cloned().collect();
+            assert!(m.iter().any(|x| x.is_device && x.level == policy::GrantLevel::Edit && x.fingerprint == report.device_key.device_fingerprint));
+            assert!(!m.iter().any(|x| x.fingerprint == old_fp), "the lost device is in the identity, never in the group itself");
+            let peers: Vec<groups::GroupMember> = m.iter().filter(|x| !x.is_device).cloned().collect();
             assert_eq!(peers, peers_before);
-            assert_eq!(core.membership_version("demo".into()), 3, "old device + two peers, from the new device");
+            assert_eq!(core.membership_version("demo".into()), 2, "the two peers");
             assert!(matches!(
                 core.run_identity_ceremony(IdentityConfig { rooting_level: RootingLevel::Edit }),
                 Err(CoreError::IdentityAlreadyEnrolled)
@@ -1193,8 +1248,8 @@ mod tests {
         let core = init_core(path.clone()).unwrap();
         core.reload_identity(new_seed.clone()).unwrap();
         assert_eq!(core.group_members("demo".into()), after, "relaunch from the new seed: same list");
-        assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Admin));
-        assert_eq!(core.grant_member("demo".into(), policy::GrantLevel::Read).unwrap(), 4, "the recovered device can grant");
+        assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Edit));
+        assert_eq!(core.grant_member("demo".into(), policy::GrantLevel::Read).unwrap(), 3, "the recovered device can grant");
         // seeds never in the file; rows and tags unchanged in shape
         let file = std::fs::read(&path).unwrap();
         for seed in [&rec.cold_keys.primary_admin_secret, &rec.cold_keys.recovery_secret, &rec.device_key.device_secret, &new_seed] {
@@ -1255,7 +1310,7 @@ mod tests {
         core.reload_identity(seed.clone()).unwrap();
         assert_eq!(core.membership_version("demo".into()), 2, "kill/relaunch keeps it");
         assert_eq!(core.group_members("demo".into()), before);
-        assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Admin));
+        assert_eq!(core.device_grant_level("demo".into()), Some(policy::GrantLevel::Edit));
         assert!(matches!(
             core.run_identity_ceremony(IdentityConfig { rooting_level: RootingLevel::Edit }),
             Err(CoreError::IdentityAlreadyEnrolled)

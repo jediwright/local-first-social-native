@@ -87,7 +87,6 @@ use crate::storage::DocStore;
 use crate::CoreError;
 use crate::hive::{self, id_of, new_hive, rng, Event, Hive};
 use keyline::power::Power as Access;
-use keyhive_core::event::static_event::StaticEvent;
 use keyhive_core::principal::document::id::DocumentId;
 use keyhive_core::principal::group::id::GroupId;
 use keyhive_crypto::identifier::Identifier;
@@ -125,7 +124,8 @@ pub struct RecoveryReport {
     /// `members()` of the identity document after re-delegation (4 on a
     /// first recovery: primary, recovery, lost device, new device).
     pub identity_members: u32,
-    /// Persisted groups the new device was delegated `Admin` on (D-40-3 step 5).
+    /// Persisted groups the new device reaches through the identity. Until
+    /// step 6 on this branch it was delegated `Admin` on each (D-40-3 step 5).
     pub groups_migrated: u32,
     /// Persisted groups the identity document is NOT a member of (pre-β′
     /// rows that never reloaded on a device): reported, not fixed.
@@ -150,17 +150,6 @@ fn hex(bytes: &[u8]) -> String {
 
 fn fingerprint_of(id: &Identifier) -> String {
     hex(&id.to_bytes())
-}
-
-/// Run 39 — the issuer of a persisted `KeyOp` event. At the pin a contact
-/// card carries a ROTATE op (`keyhive.rs` L332–341), so the events these
-/// rows hold are `PrekeyRotated`, not `PrekeysExpanded` — both are matched.
-fn keyop_issuer(ev: &Event) -> Option<Identifier> {
-    match ev {
-        StaticEvent::PrekeysExpanded(op) => Some(op.issuer()),
-        StaticEvent::PrekeyRotated(op) => Some(op.issuer()),
-        _ => None,
-    }
 }
 
 /// D-38-2 — the 1:1 mapping, fixed at the pin (`access.rs` L19–40 ≡
@@ -312,7 +301,7 @@ impl DeviceHive {
             // B-1: the lost device (and the new one) are members whose KeyOps
             // live in the identity row, not in any group `.keyops` row
             for ev in &recovered.identity_keyops {
-                if let Some(id) = keyop_issuer(ev) {
+                if let Some(id) = hive::prekey_issuer(ev) {
                     tmp.known_ops.insert(id, ev.clone());
                 }
             }
@@ -324,13 +313,13 @@ impl DeviceHive {
             names.sort();
             for name in names {
                 let gid = tmp.groups[&name];
-                if !tmp.is_member(gid, doc_member) {
-                    unrecovered.push(name);
-                    continue;
+                // Frontier (step 6): a phone belongs to the identity and to
+                // nothing else, so there is nothing to grant here. The new one
+                // reaches every group the identity is in, at its own level.
+                match tmp.is_member(gid, doc_member) && tmp.level_on(gid, recovered.new_device).is_some() {
+                    true => migrated += 1,
+                    false => unrecovered.push(name),
                 }
-                tmp.grant_via_identity_doc(gid, recovered.new_device, GrantLevel::Admin)?;
-                tmp.persist_group(store, &name, gid)?;
-                migrated += 1;
             }
             (recovered.admin_fingerprint, recovered.members, migrated, unrecovered)
         }; // `tmp` (the admin hive and its signer) dropped here — nothing holds them
@@ -343,25 +332,6 @@ impl DeviceHive {
             device_key: ceremony::DeviceKeyExport { device_secret: new_seed, device_fingerprint: new_fp },
         };
         Ok((report, live))
-    }
-
-    /// Run 40 (D-40-3 step 5) — the recovery grant: the ADMIN (this hive's
-    /// active agent during recovery) delegates `member` on `gid`. The admin
-    /// holds no direct capability on the group; its held level is the chain
-    /// admin →(Admin) identity document →(its level) group, and THAT level
-    /// goes through the grant bar BEFORE `add_member` (policy-before-core,
-    /// H2). Core then proves the delegation transitively (group.rs L502–520).
-    fn grant_via_identity_doc(&self, gid: GroupId, member: Identifier, level: GrantLevel) -> Result<(), CoreError> {
-        // Keyline composes the chain: the level read here is already the
-        // smaller of the admin's on the document and the document's on the group.
-        let held = self
-            .level_on(gid, self.device)
-            .ok_or_else(|| CoreError::Recovery("admin has no chain to this group".into()))?;
-        policy::check_grant_bar(held).map_err(|v| CoreError::Policy(v.to_string()))?;
-        crate::runtime::rt()
-            .block_on(self.hive.add_member(member, gid, access_of(level)))
-            .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
-        Ok(())
     }
 
     /// Run 39 — P-1 reload of every persisted group. Row ids are enumerated
@@ -397,13 +367,13 @@ impl DeviceHive {
         let subject = hive::root_subject(&delegations)?;
         let gid = GroupId::from(subject);
         for ev in &keyops {
-            if let Some(id) = keyop_issuer(ev) {
+            if let Some(id) = hive::prekey_issuer(ev) {
                 self.known_ops.insert(id, ev.clone());
             }
         }
         let mut events: StaticEvents = keyops
             .into_iter()
-            .filter(|ev| keyop_issuer(ev) != Some(self.device))
+            .filter(|ev| hive::prekey_issuer(ev) != Some(self.device))
             .collect();
         events.extend(delegations);
         let pending = crate::runtime::rt().block_on(self.hive.ingest_unsorted_static_events(events));
@@ -453,8 +423,12 @@ impl DeviceHive {
     /// empty when no such group.
     pub(crate) fn members(&self, group_id: &str) -> Vec<GroupMember> {
         let Some(gid) = self.groups.get(group_id) else { return vec![] };
-        let mut out: Vec<GroupMember> = self
-            .direct(*gid)
+        // Frontier (step 6): this device is usually not a direct member; it is
+        // listed at the level it reaches the group with.
+        let this = self.level_on(*gid, self.device).map(|l| (self.device, access_of(l)));
+        let mut all = self.direct(*gid);
+        all.extend(this);
+        let mut out: Vec<GroupMember> = all
             .into_iter()
             // Run 40 (H3): the identity document is structural — never listed
             .filter(|(m, _)| self.identity_doc.map(Identifier::from) != Some(*m))
@@ -492,11 +466,29 @@ impl DeviceHive {
         let held = self
             .level_on(gid, self.device)
             .ok_or_else(|| CoreError::Membership("device holds no delegation on this group".into()))?;
-        policy::check_revoke_bar(held).map_err(|v| CoreError::Policy(v.to_string()))?;
+        policy::check_revoke_bar(held, self.added(gid, member)?).map_err(|v| CoreError::Policy(v.to_string()))?;
         crate::runtime::rt()
             .block_on(self.hive.revoke_member(member, true, gid))
             .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
+        // Read back: Keyhive's Ok says the removal was signed, not that the
+        // member is gone.
+        if self.is_member(gid, member) {
+            return Err(CoreError::Membership("the member is still in the group: someone else added them too".into()));
+        }
         Ok(())
+    }
+
+    /// Frontier (step 6) — whether this device issued a live delegation on
+    /// `gid` to `member`.
+    fn added(&self, gid: GroupId, member: Identifier) -> Result<bool, CoreError> {
+        let err = |e: &dyn std::fmt::Debug| CoreError::Membership(format!("{e:?}"));
+        for d in crate::runtime::rt().block_on(self.hive.delegations_about(gid)).map_err(|e| err(&e))? {
+            let d = (*d).clone().verify().map_err(|e| err(&e))?;
+            if d.payload().audience == member && d.issuer() == self.device {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Before any ceremony: a per-session hive with an ephemeral device
@@ -549,10 +541,20 @@ impl DeviceHive {
         // — `Group::generate` roots each parent at Admin (D-38-1), so authority
         // chains from any admin of the document (K3: recovery). A session-only
         // hive has no document and roots at the device alone (Run 38 shape).
-        let coparents: Vec<Identifier> = self.identity_doc.map(|d| vec![d.into()]).unwrap_or_default();
-        let gid = crate::runtime::rt()
-            .block_on(self.hive.generate_group(coparents))
-            .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
+        // Frontier (step 6): the identity document is the ONLY parent. The
+        // device acts through it, so adding or removing a phone happens once.
+        let gid = match self.identity_doc {
+            Some(doc) => {
+                let (group, root) = hive::owned_by(doc.into())?;
+                if !crate::runtime::rt().block_on(self.hive.ingest_unsorted_static_events(vec![root])).is_empty() {
+                    return Err(CoreError::Membership("the new group was not accepted".into()));
+                }
+                GroupId::from(group)
+            }
+            None => crate::runtime::rt()
+                .block_on(self.hive.generate_group(vec![]))
+                .map_err(|e| CoreError::Membership(format!("{e:?}")))?,
+        };
         self.groups.insert(group_id.to_string(), gid);
         Ok(gid)
     }
@@ -609,7 +611,7 @@ impl DeviceHive {
         let held = self
             .level_on(gid, self.device)
             .ok_or_else(|| CoreError::Membership("device holds no delegation on this group".into()))?;
-        policy::check_grant_bar(held).map_err(|v| CoreError::Policy(v.to_string()))?;
+        policy::check_grant_bar(held, level).map_err(|v| CoreError::Policy(v.to_string()))?;
         crate::runtime::rt()
             .block_on(self.hive.add_member(member, gid, access_of(level)))
             .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
@@ -670,19 +672,26 @@ mod tests {
             (d.members("demo"), victim.fingerprint)
         }; // hive dropped here — the "kill"
         assert_eq!(before.len(), 3, "device + two remaining peers");
-        assert!(before.iter().any(|m| m.is_device && m.level == GrantLevel::Admin));
+        assert!(before.iter().any(|m| m.is_device && m.level == GrantLevel::Edit));
 
         let d2 = DeviceHive::reload(&s, &seed).expect("reload from seed + rows; no admin signer, no map row");
         assert!(d2.has_identity());
         assert_eq!(d2.membership_version("demo"), 2, "relaunch keeps it");
-        assert_eq!(d2.device_grant_level("demo"), Some(GrantLevel::Admin));
+        assert_eq!(d2.device_grant_level("demo"), Some(GrantLevel::Edit), "through the identity");
         let after = d2.members("demo");
         assert_eq!(after, before, "same members, same levels, same fingerprints");
         assert!(!after.iter().any(|m| m.fingerprint == revoked_fp), "the revoked peer stays revoked");
         assert_eq!(d2.membership_version("other"), 0);
-        // and the reloaded hive can keep granting (the device is Admin again)
+        // and the reloaded hive can keep granting (and remove what it added)
         let mut d2 = d2;
         assert_eq!(d2.record_membership_event(&s, "demo", GrantLevel::Read).unwrap(), 3);
+        let added = d2.members("demo").into_iter().find(|m| !after.contains(m)).unwrap();
+        assert_eq!(d2.revoke_member(&s, "demo", &added.fingerprint).unwrap(), 2);
+        // nobody gives more than they hold
+        match d2.record_membership_event(&s, "demo", GrantLevel::Admin) {
+            Err(CoreError::Policy(msg)) => assert_eq!(msg, "grant bar: granter holds Edit and can't give Admin"),
+            other => panic!("expected CoreError::Policy, got {other:?}"),
+        }
     }
 
     /// Run 40 (plan v0.1.2 §9 row 6; D-40-3 step 8 acceptance; SL-0249 VE(2))
@@ -690,11 +699,13 @@ mod tests {
     /// identity document co-parents it) and grants two peers; A's seed is
     /// LOST (hive dropped, seed forgotten). Recovery from the RECOVERY seed
     /// (D-40-2) re-delegates a new device B: `Edit` on the identity document,
-    /// `Admin` on "demo" through the transitive proof (K3); the report names
-    /// one migrated group and none unrecovered; the live hive (reloaded from
-    /// B's seed) reads the same peers at the same levels with B at `Admin`
-    /// and A still present as a non-device member (its edges stay — item
-    /// (p), HELD). Kill/relaunch from B's seed: the same. B can grant.
+    /// and nothing on "demo", which B reaches through it (step 6 on this
+    /// branch; it was `Admin`, directly); the report names
+    /// one group reached and none unrecovered; the live hive (reloaded from
+    /// B's seed) reads the same peers at the same levels with B at `Edit`.
+    /// A is no member of the group itself, so it isn't listed; it stays in the
+    /// identity (item (p), HELD). Kill/relaunch from B's seed: the same. B can
+    /// grant, and can't remove a peer A added.
     /// Neither cold seed nor either device seed is in the file.
     #[test]
     fn group_authority_survives_device_swap() {
@@ -723,6 +734,7 @@ mod tests {
             // β: the identity document IS a member of the group, at Admin
             let gid = a.groups["demo"];
             assert_eq!(a.level_on(gid, a.identity_doc.unwrap().into()), Some(GrantLevel::Admin));
+            assert!(!a.is_member(gid, a.device), "the device is in the identity, not in the group");
             m.into_iter().filter(|x| !x.is_device).collect::<Vec<_>>()
         }; // device A's hive dropped; its seed is "lost" below
         drop(seed_a);
@@ -739,25 +751,27 @@ mod tests {
 
         let check = |h: &DeviceHive| {
             assert!(h.has_identity());
-            assert_eq!(h.device_grant_level("demo"), Some(GrantLevel::Admin), "the new device holds Admin on the migrated group");
+            assert_eq!(h.device_grant_level("demo"), Some(GrantLevel::Edit), "the new device acts through the identity");
             let m = h.members("demo");
             let b = m.iter().find(|x| x.is_device).expect("new device listed");
             assert_eq!(b.fingerprint, report.device_key.device_fingerprint);
-            assert_eq!(b.level, GrantLevel::Admin);
-            let a = m.iter().find(|x| x.fingerprint == fp_a).expect("the lost device stays a member (item (p), HELD)");
-            assert!(!a.is_device);
-            assert_eq!(a.level, GrantLevel::Admin);
-            let peers: Vec<GroupMember> = m.iter().filter(|x| !x.is_device && x.fingerprint != fp_a).cloned().collect();
+            assert_eq!(b.level, GrantLevel::Edit);
+            assert!(!m.iter().any(|x| x.fingerprint == fp_a), "the lost device was never a member of the group itself");
+            let peers: Vec<GroupMember> = m.iter().filter(|x| !x.is_device).cloned().collect();
             assert_eq!(peers, peers_before, "same peers, same levels");
-            assert_eq!(h.membership_version("demo"), 3, "old device + two peers, from the new device's view");
+            assert_eq!(h.membership_version("demo"), 2, "the two peers");
         };
         check(&live);
         drop(live); // the "kill"
         let relaunched = DeviceHive::reload(&s, &seed_b).expect("relaunch from the new seed");
         check(&relaunched);
-        // and the recovered device can keep granting (bar passes at Admin)
+        // the recovered device can keep granting, and can't undo the lost one's grants
         let mut relaunched = relaunched;
-        assert_eq!(relaunched.record_membership_event(&s, "demo", GrantLevel::Read).unwrap(), 4);
+        match relaunched.revoke_member(&s, "demo", &peers_before[0].fingerprint) {
+            Err(CoreError::Policy(msg)) => assert_eq!(msg, "revoke bar: revoker holds Edit, bar is Admin"),
+            other => panic!("expected CoreError::Policy, got {other:?}"),
+        }
+        assert_eq!(relaunched.record_membership_event(&s, "demo", GrantLevel::Read).unwrap(), 3);
         // seeds never on disk
         drop(relaunched);
         drop(s);
@@ -833,55 +847,51 @@ mod tests {
         assert!(matches!(signer_from_seed(&[0u8; 33]), Err(CoreError::Ceremony(_))));
     }
 
-    /// Run 39 — plan §9 row 5: revoke observed; the revoke bar is POLICY, not
-    /// core. Another hive creates a group and delegates the device at `Edit`;
-    /// the device (bypassing the bar, test-only, straight into core) grants a
-    /// peer at `Read` — a delegation the DEVICE ISSUED. Its revoke attempt
-    /// through the bar returns `CoreError::Policy` with the group untouched;
-    /// the CONTROL calls core's `revoke_member` directly and core ACCEPTS
-    /// (branch `to_revoke.issuer == vk`, group.rs L629 — ✓ on the text;
-    /// `NoProof` is never raised), proving the bar was the only refusal.
+    /// A group another key made, with this device in it at `level` and a peer at
+    /// `Read` that the other key added. Returns the peer's fingerprint.
+    fn in_anothers_group(d: &mut DeviceHive, level: Access) -> (GroupId, String) {
+        let peer = MemorySigner::generate(&mut rng());
+        let (gid, peer_id, events) = crate::runtime::rt().block_on(async {
+            let other = new_hive(MemorySigner::generate(&mut rng())).await.unwrap();
+            let other_card = other.generate_contact_card().await.unwrap();
+            let device_card = d.hive().generate_contact_card().await.unwrap();
+            let device_id = other.receive_contact_card(&device_card).await.unwrap();
+            let peer_card = new_hive(peer).await.unwrap().generate_contact_card().await.unwrap();
+            let peer_id = other.receive_contact_card(&peer_card).await.unwrap();
+            let gid = other.generate_group(vec![]).await.unwrap();
+            other.add_member(device_id, gid, level).await.unwrap();
+            other.add_member(peer_id, gid, Access::Read).await.unwrap();
+            let mut events: Vec<Event> = vec![keyop_event(&other_card), keyop_event(&peer_card)];
+            events.extend(hive::certificates_about(&other, gid.into()).await.unwrap());
+            (gid, Identifier::from(peer_id), events)
+        });
+        let pending = crate::runtime::rt().block_on(d.hive().ingest_unsorted_static_events(events));
+        assert!(pending.is_empty(), "group ingested with nothing pending: {pending:?}");
+        d.adopt_group("shared", gid);
+        (gid, fingerprint_of(&peer_id))
+    }
+
+    /// Run 39, plan §9 row 5, as step 6 on this branch restates it: below
+    /// Admin, a device removes the members it added and no others. Both answers
+    /// come from this app's policy; for the refusal, nothing changes.
     #[test]
-    fn below_admin_revoke_is_refused_by_policy_and_core_would_have_accepted() {
+    fn below_admin_a_device_removes_only_those_it_added() {
         let dir = tempfile::tempdir().unwrap();
         let (_, s) = store(&dir, "g39b.sqlite");
         let mut d = DeviceHive::session_only().unwrap();
-        let other = MemorySigner::generate(&mut rng());
-        let (gid, events) = crate::runtime::rt().block_on(async {
-            let other_hive = new_hive(other).await.unwrap();
-            let other_card = other_hive.generate_contact_card().await.unwrap();
-            let device_card = d.hive().generate_contact_card().await.unwrap();
-            let device_id = other_hive.receive_contact_card(&device_card).await.unwrap();
-            let gid = other_hive.generate_group(vec![]).await.unwrap();
-            other_hive.add_member(device_id, gid, Access::Edit).await.unwrap();
-            let mut events: Vec<Event> = vec![keyop_event(&other_card)];
-            events.extend(hive::certificates_about(&other_hive, gid.into()).await.unwrap());
-            (gid, events)
-        });
-        let pending = crate::runtime::rt().block_on(d.hive().ingest_unsorted_static_events(events));
-        assert!(pending.is_empty());
-        d.adopt_group("shared", gid);
+        let (_, theirs) = in_anothers_group(&mut d, Access::Edit);
         assert_eq!(d.device_grant_level("shared"), Some(GrantLevel::Edit));
-        // the device issues a Read grant STRAIGHT INTO CORE (test-only bypass of the grant bar)
-        let peer = d.introduce(MemorySigner::generate(&mut rng())).unwrap();
-        crate::runtime::rt().block_on(d.hive().add_member(peer, gid, Access::Read)).unwrap();
-        assert_eq!(d.membership_version("shared"), 2, "other admin + device + peer, minus the device");
-        let peer_fp = fingerprint_of(&peer);
-        assert!(d.members("shared").iter().any(|m| m.fingerprint == peer_fp && m.level == GrantLevel::Read));
+        assert_eq!(d.membership_version("shared"), 2, "the other admin and its peer");
+        assert_eq!(d.record_membership_event(&s, "shared", GrantLevel::Read).unwrap(), 3);
 
-        // through the bar: refused by POLICY, core never invoked
-        match d.revoke_member(&s, "shared", &peer_fp) {
+        match d.revoke_member(&s, "shared", &theirs) {
             Err(CoreError::Policy(msg)) => assert_eq!(msg, "revoke bar: revoker holds Edit, bar is Admin"),
             other => panic!("expected CoreError::Policy, got {other:?}"),
         }
-        assert_eq!(d.membership_version("shared"), 2, "untouched");
-        assert!(d.members("shared").iter().any(|m| m.fingerprint == peer_fp));
-
-        // CONTROL: core alone, same revoker, same delegation — accepted (issuer branch)
-        let core_result = crate::runtime::rt().block_on(d.hive().revoke_member(peer, true, gid));
-        assert!(core_result.is_ok(), "core accepts the issuer's own revocation at Edit: {core_result:?}");
-        assert_eq!(d.membership_version("shared"), 1, "core landed it — the bar was the only refusal");
-        assert!(!d.members("shared").iter().any(|m| m.fingerprint == peer_fp));
+        assert_eq!(d.membership_version("shared"), 3, "untouched");
+        let mine = d.members("shared").into_iter().find(|m| m.level == GrantLevel::Read && m.fingerprint != theirs).unwrap();
+        assert_eq!(d.revoke_member(&s, "shared", &mine.fingerprint).unwrap(), 2);
+        assert!(d.members("shared").iter().any(|m| m.fingerprint == theirs));
 
         // and on a device-created group the same revoke passes the bar
         assert_eq!(d.record_membership_event(&s, "mine", GrantLevel::Read).unwrap(), 1);
@@ -918,45 +928,22 @@ mod tests {
         }
     }
 
-    /// Plan §9 row 4 done-when (2), H2: a below-Admin grant attempt is refused
-    /// by POLICY, not by core. Another hive creates a group and delegates the
-    /// device at `Edit`; the device hive ingests that group (KeyOp + the two
-    /// delegations, nothing pending); the device's held level reads `Edit`;
-    /// its grant attempt returns `CoreError::Policy` and the group is
-    /// untouched — core's `add_member` was never reached (member count and
-    /// delegation count unchanged; at the pin core would have ACCEPTED the
-    /// non-escalating Read grant — D-38 record §1 (ii)-5).
+    /// Plan §9 row 4 done-when (2), H2: a grant from below the bar is refused
+    /// by POLICY, with core never invoked: members and certificates unchanged.
+    /// The bar is `Edit` from step 6 on this branch.
     #[test]
-    fn below_admin_grant_is_refused_by_policy_before_core() {
+    fn below_bar_grant_is_refused_by_policy_before_core() {
         let s = SqliteStore::open(":memory:").unwrap();
         let mut d = DeviceHive::session_only().unwrap();
-        let other = MemorySigner::generate(&mut rng());
-        let (gid, events) = crate::runtime::rt().block_on(async {
-            let other_hive = new_hive(other).await.unwrap();
-            let other_card = other_hive.generate_contact_card().await.unwrap();
-            // the device is introduced to the other hive by contact card
-            let device_card = d.hive().generate_contact_card().await.unwrap();
-            let device_id = other_hive.receive_contact_card(&device_card).await.unwrap();
-            let gid = other_hive.generate_group(vec![]).await.unwrap();
-            other_hive.add_member(device_id, gid, Access::Edit).await.unwrap();
-            let mut events: Vec<Event> = vec![keyop_event(&other_card)];
-            events.extend(hive::certificates_about(&other_hive, gid.into()).await.unwrap());
-            (gid, events)
-        });
-        let pending = crate::runtime::rt().block_on(d.hive().ingest_unsorted_static_events(events));
-        assert!(pending.is_empty(), "group ingested with nothing pending: {pending:?}");
-        d.adopt_group("shared", gid);
-        assert_eq!(d.device_grant_level("shared"), Some(GrantLevel::Edit), "the device holds Edit here");
-        assert_eq!(d.membership_version("shared"), 1, "other admin + device, minus the device");
-
-        let before = (d.direct(gid), crate::runtime::rt().block_on(hive::certificates_about(d.hive(), gid.into())).unwrap().len());
+        let (gid, _) = in_anothers_group(&mut d, Access::Read);
+        assert_eq!(d.device_grant_level("shared"), Some(GrantLevel::Read), "the device holds Read here");
+        let state = |d: &DeviceHive| (d.direct(gid), crate::runtime::rt().block_on(hive::certificates_about(d.hive(), gid.into())).unwrap().len());
+        let before = state(&d);
         match d.record_membership_event(&s, "shared", GrantLevel::Read) {
-            Err(CoreError::Policy(msg)) => assert_eq!(msg, "grant bar: granter holds Edit, bar is Admin"),
+            Err(CoreError::Policy(msg)) => assert_eq!(msg, "grant bar: granter holds Read, bar is Edit"),
             other => panic!("expected CoreError::Policy, got {other:?}"),
         }
-        let after = (d.direct(gid), crate::runtime::rt().block_on(hive::certificates_about(d.hive(), gid.into())).unwrap().len());
-        assert_eq!(before, after, "core never invoked: members and delegations unchanged");
-        assert_eq!(d.membership_version("shared"), 1);
+        assert_eq!(before, state(&d), "core never invoked: members and delegations unchanged");
         // and on a group the device created, the same call passes the bar
         assert_eq!(d.record_membership_event(&s, "mine", GrantLevel::Read).unwrap(), 1);
         let _ = d.device_id();

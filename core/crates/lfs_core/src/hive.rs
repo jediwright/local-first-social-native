@@ -128,6 +128,39 @@ pub(crate) fn delegations(events: &[Event]) -> Result<Vec<Verified<Delegation>>,
         .map_err(|e| CoreError::Ceremony(format!("delegation signature: {e}")))
 }
 
+/// Whose prekey this event announces or replaces, if it is such an event.
+pub(crate) fn prekey_issuer(event: &Event) -> Option<Identifier> {
+    match event {
+        StaticEvent::PrekeysExpanded(op) => Some(op.issuer()),
+        StaticEvent::PrekeyRotated(op) => Some(op.issuer()),
+        _ => None,
+    }
+}
+
+/// Every key and certificate `events` hold about `subject` and the members it
+/// names, and nothing else.
+#[cfg(feature = "subduction")]
+pub(crate) fn about(events: &[Event], subject: Identifier) -> Result<(Events, Events), CoreError> {
+    let certificates = certificates_in(events, subject)?;
+    let members: BTreeSet<Identifier> = delegations(&certificates)?.iter().map(|d| d.payload().audience).collect();
+    let mut keys: Events = events.iter().filter(|e| prekey_issuer(e).is_some_and(|i| members.contains(&i))).cloned().collect();
+    settle(&mut keys);
+    Ok((keys, certificates))
+}
+
+/// Each event once, in a fixed order.
+#[cfg(feature = "subduction")]
+pub(crate) fn settle(events: &mut Events) {
+    events.sort_by_cached_key(|e| e.encode().into_bytes());
+    events.dedup();
+}
+
+/// Whether this event is a step in a document's group encryption.
+#[cfg(feature = "subduction")]
+pub(crate) fn changes_keys(event: &Event) -> bool {
+    matches!(event, StaticEvent::CgkaOperation(_))
+}
+
 /// The subject a certificate row is about: the key that signed its own root
 /// edge. That key was discarded at creation, so only creation can produce one.
 pub(crate) fn root_subject(events: &[Event]) -> Result<Identifier, CoreError> {
@@ -144,10 +177,16 @@ pub(crate) fn root_subject(events: &[Event]) -> Result<Identifier, CoreError> {
 /// arriving again later stays dead only while its revocation is held.
 pub(crate) async fn certificates_about(hive: &Hive, subject: Identifier) -> Result<Events, CoreError> {
     let err = |e: &dyn std::fmt::Debug| CoreError::Membership(format!("{e:?}"));
-    let all = hive.static_events_for_agent(hive.id()).await.map_err(|e| err(&e))?;
+    let all: Events = hive.static_events_for_agent(hive.id()).await.map_err(|e| err(&e))?.into_values().collect();
+    certificates_in(&all, subject)
+}
+
+/// The same, out of `all`.
+pub(crate) fn certificates_in(all: &[Event], subject: Identifier) -> Result<Events, CoreError> {
+    let err = |e: &dyn std::fmt::Debug| CoreError::Membership(format!("{e:?}"));
     let mut mine: BTreeSet<Digest<Delegation>> = BTreeSet::new();
     let mut out: Events = Vec::new();
-    for ev in all.values() {
+    for ev in all {
         if let StaticEvent::Delegated(d) = ev {
             let v = d.clone().verify().map_err(|e| err(&e))?;
             if v.payload().subject == subject {
@@ -156,7 +195,7 @@ pub(crate) async fn certificates_about(hive: &Hive, subject: Identifier) -> Resu
             }
         }
     }
-    for ev in all.values() {
+    for ev in all {
         if let StaticEvent::Revoked(r) = ev {
             if mine.contains(&r.clone().verify().map_err(|e| err(&e))?.payload().revoke) {
                 out.push(ev.clone());
@@ -165,6 +204,19 @@ pub(crate) async fn certificates_about(hive: &Hive, subject: Identifier) -> Resu
     }
     out.sort_by_key(|e| e.encode().into_bytes());
     Ok(out)
+}
+
+/// A new group or document whose only Admin is `owner`, and the one certificate
+/// that says so. Keyhive's own constructors always make the running key an
+/// Admin too, and here phones act through their identity instead. The key that
+/// signs is made here and dropped here, as Keyhive does with the root key of
+/// everything it creates.
+pub(crate) fn owned_by(owner: Identifier) -> Result<(Identifier, Event), CoreError> {
+    let one_time = MemorySigner::generate(&mut rng());
+    let subject = id_of(&one_time);
+    let root = Verified::sign_sync(&Delegation::new(owner, subject, Power::Admin), &one_time)
+        .map_err(|e| CoreError::Membership(format!("{e:?}")))?;
+    Ok((subject, StaticEvent::Delegated((**root.signed()).clone())))
 }
 
 /// Everyone holding a live delegation about `subject` itself, at their

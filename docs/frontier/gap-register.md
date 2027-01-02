@@ -113,9 +113,20 @@ Each gap records:
 
 **The second test app (F-12, F-13):** It is installed on the emulator and on the iPhone, beside the original app and this branch's app, and neither of those changed on either device. On each it opened that device's moved copy, recovered the identity and its group with a backup key, and still had both after two restarts.
 
-**Next step:** Connect encrypted sync and device removal to the moved identity. The evidence notes on stored data are already public.
+**Decision (2027-01-01), connecting sync to the moved identity:** Encrypted sync and device removal use the person's own identity, not a separate test identity.
 
-**Experiments:** F-1, F-4, F-12, F-13.
+- **Members are people:** a thread's members are identities. A phone reads, writes and invites through the identity it belongs to, so linking or removing a phone happens once and applies to every thread.
+- **The identity owns the thread:** a one-time key starts each thread in the identity's name and is discarded. Recover adds a phone to the identity only.
+- **Who can change what:** a phone can add people at its own level or below, and remove those it added. Removing a phone from the identity takes a backup key. The app also asks for one to link a phone, which Keyhive itself doesn't require. On this branch, this replaces the rule that only an Admin adds or removes members.
+- **One document per thread:** a thread's messages are copied into a new encrypted document without the old history, because the shared threads document keeps every other thread in its history. The original is kept.
+- **Order of work:** the core part is built on `frontier` now, on Keyhive 0.13.0. Screens and device runs wait for a Keyhive release with the new keys. They run on two emulators first.
+- **Revisit if** the new keys haven't been released by 2027-03-31, or Keyhive changes how identities or groups work.
+
+**The core part (F-14):** It is built, and tested with made-up people on one machine, through Subduction's own relay. No screen uses it, and it hasn't run on a device or on moved data.
+
+**Next step:** Check on 2027-03-31 whether Keyhive has released the new keys. After that come the screens, a run on two emulators, and then the iPhone. The evidence notes on stored data are already public.
+
+**Experiments:** F-1, F-4, F-12, F-13, F-14.
 
 ---
 

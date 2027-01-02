@@ -56,7 +56,10 @@ pub enum GrantLevel {
 
 /// Rule 2 — "no grants from below Admin" (plan §4 H2). The minimum level a
 /// granter must hold for this app to accept its grant as valid consumer-side.
-pub const GRANT_BAR: GrantLevel = GrantLevel::Admin;
+/// Frontier (step 6): `Edit`, and never more than the granter's own level
+/// ([`check_grant_bar`]). A phone acts through the identity it belongs to, which
+/// it holds at `Edit`; only the backup keys are Admins. `main` keeps `Admin`.
+pub const GRANT_BAR: GrantLevel = GrantLevel::Edit;
 
 /// Run 39 — Rule 2b, the REVOKE bar (plan §4 H2 wording lands in the v0.1.2
 /// touch): the minimum level a revoker must hold for this app to issue a
@@ -68,6 +71,9 @@ pub const GRANT_BAR: GrantLevel = GrantLevel::Admin;
 /// issuance, lineage, nor transitive access authorises the revoker), so a
 /// below-Admin revoker that issued the grant would be ACCEPTED by core; the
 /// bar is what refuses it, and it runs before any `revoke_member` call.
+/// Frontier (step 6): this is the bar for removing ANYONE. Below it, at
+/// [`GRANT_BAR`] or above, a member may still remove those it added itself
+/// ([`check_revoke_bar`]), which is also where Keyhive draws the line.
 pub const REVOKE_BAR: GrantLevel = GrantLevel::Admin;
 
 /// A consumer-policy refusal. Not an FFI type. Run 37 ruled the mapping for
@@ -80,6 +86,9 @@ pub enum PolicyViolation {
     BelowDelegationFloor { have: usize, floor: usize },
     #[error("grant bar: granter holds {have:?}, bar is {bar:?}")]
     GranterBelowBar { have: GrantLevel, bar: GrantLevel },
+    /// Frontier (step 6): a grant above the granter's own level.
+    #[error("grant bar: granter holds {have:?} and can't give {asked:?}")]
+    GrantAboveOwnLevel { have: GrantLevel, asked: GrantLevel },
     /// Run 39 — a revoker below [`REVOKE_BAR`].
     #[error("revoke bar: revoker holds {have:?}, bar is {bar:?}")]
     RevokerBelowBar { have: GrantLevel, bar: GrantLevel },
@@ -100,24 +109,24 @@ pub fn check_delegation_floor(admin_delegations: usize) -> Result<(), PolicyViol
 }
 
 /// Rule 2 as a function. Refuses a grant whose granter holds less than
-/// [`GRANT_BAR`]. Consumer-side: nothing here asks core whether the grant is
-/// otherwise valid; that composition is Run 38's.
-pub fn check_grant_bar(granter: GrantLevel) -> Result<(), PolicyViolation> {
-    if granter >= GRANT_BAR {
-        Ok(())
+/// [`GRANT_BAR`], or gives more than it holds. Consumer-side: nothing here asks
+/// core whether the grant is otherwise valid; that composition is Run 38's.
+pub fn check_grant_bar(granter: GrantLevel, asked: GrantLevel) -> Result<(), PolicyViolation> {
+    if granter < GRANT_BAR {
+        Err(PolicyViolation::GranterBelowBar { have: granter, bar: GRANT_BAR })
+    } else if asked > granter {
+        Err(PolicyViolation::GrantAboveOwnLevel { have: granter, asked })
     } else {
-        Err(PolicyViolation::GranterBelowBar {
-            have: granter,
-            bar: GRANT_BAR,
-        })
+        Ok(())
     }
 }
 
 /// Run 39 — Rule 2b as a function. Refuses a revocation whose revoker holds
-/// less than [`REVOKE_BAR`]. Consumer-side, level only; the `groups` module
+/// less than [`REVOKE_BAR`], unless it holds [`GRANT_BAR`] and added the member
+/// itself (`added_them`). Consumer-side; the `groups` module
 /// composes it BEFORE `revoke_member` (first caller, Run 39).
-pub fn check_revoke_bar(revoker: GrantLevel) -> Result<(), PolicyViolation> {
-    if revoker >= REVOKE_BAR {
+pub fn check_revoke_bar(revoker: GrantLevel, added_them: bool) -> Result<(), PolicyViolation> {
+    if revoker >= REVOKE_BAR || (added_them && revoker >= GRANT_BAR) {
         Ok(())
     } else {
         Err(PolicyViolation::RevokerBelowBar {
@@ -174,26 +183,27 @@ mod tests {
     }
 
     #[test]
-    fn grant_bar_is_admin_and_refuses_below() {
-        assert_eq!(GRANT_BAR, GrantLevel::Admin);
-        assert!(check_grant_bar(GrantLevel::Admin).is_ok());
-        // Run 39 — Rule 2b, the named revoke bar, same shape.
-        assert_eq!(REVOKE_BAR, GrantLevel::Admin);
-        assert!(check_revoke_bar(GrantLevel::Admin).is_ok());
-        assert_eq!(
-            check_revoke_bar(GrantLevel::Edit),
-            Err(PolicyViolation::RevokerBelowBar { have: GrantLevel::Edit, bar: GrantLevel::Admin })
-        );
-        assert_eq!(
-            check_revoke_bar(GrantLevel::Edit).unwrap_err().to_string(),
-            "revoke bar: revoker holds Edit, bar is Admin"
-        );
-        for below in [GrantLevel::Relay, GrantLevel::Read, GrantLevel::Edit] {
-            assert_eq!(
-                check_grant_bar(below),
-                Err(PolicyViolation::GranterBelowBar { have: below, bar: GrantLevel::Admin })
-            );
+    fn grant_bar_is_edit_up_to_the_granters_own_level() {
+        use GrantLevel::*;
+        assert_eq!(GRANT_BAR, Edit);
+        for below in [Relay, Read] {
+            assert_eq!(check_grant_bar(below, Relay), Err(PolicyViolation::GranterBelowBar { have: below, bar: Edit }));
         }
+        for asked in [Relay, Read, Edit] {
+            assert!(check_grant_bar(Edit, asked).is_ok());
+        }
+        assert_eq!(check_grant_bar(Edit, Admin), Err(PolicyViolation::GrantAboveOwnLevel { have: Edit, asked: Admin }));
+        assert!(check_grant_bar(Admin, Admin).is_ok());
+    }
+
+    #[test]
+    fn revoke_bar_is_admin_or_having_added_them() {
+        use GrantLevel::*;
+        assert_eq!(REVOKE_BAR, Admin);
+        assert!(check_revoke_bar(Admin, false).is_ok());
+        assert!(check_revoke_bar(Edit, true).is_ok());
+        assert_eq!(check_revoke_bar(Edit, false).unwrap_err().to_string(), "revoke bar: revoker holds Edit, bar is Admin");
+        assert!(check_revoke_bar(Read, true).is_err(), "having added them doesn't help below the grant bar");
     }
 
     #[test]

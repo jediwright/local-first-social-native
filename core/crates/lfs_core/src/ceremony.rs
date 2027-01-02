@@ -333,7 +333,7 @@ async fn generate_identity_doc(
 /// Run 39 (source read at `90fe4a51`, keyhive.rs L332–341): the premise above
 /// is wrong at the pin — `generate_contact_card` returns `KeyOp::Rotate`, so
 /// the persisted events are `PrekeyRotated`; ingest accepts either, which is
-/// why Run 38 reloaded. Readers match both variants (`groups::keyop_issuer`).
+/// why Run 38 reloaded. Readers match both variants (`hive::prekey_issuer`).
 pub(crate) fn keyop_event(card: &ContactCard) -> Event {
     match card.op() {
         KeyOp::Add(add) => StaticEvent::PrekeysExpanded((**add.signed()).clone()),
@@ -887,6 +887,12 @@ mod tests {
         // two messages and a relaunch in between.
         #[cfg(feature = "subduction")]
         crate::f7_tests::no_secret_reaches_the_store(&path);
+
+        // Frontier step 6 — threads synced under the identity itself, on two
+        // phones: setup, a copied thread, a message, a linked phone, relaunches.
+        // Neither backup key may be on either disk, nor any phone's secrets.
+        #[cfg(feature = "subduction")]
+        crate::identity_sync_tests::no_secret_reaches_the_store(dir.path());
     }
 
     /// H2 — first caller of the floor: with one admin delegation the policy
